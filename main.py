@@ -1391,13 +1391,17 @@ async def api_loglar(request):
     if not DASH_TOKEN or not hmac.compare_digest(got, DASH_TOKEN):
         return _cors(web.json_response({"ok": False, "error": "bad_token"}, status=403))
 
-    text = await sheets.read_csv()
-    if text is None:
+    gz = await sheets.read_gz()
+    if gz is None:
         return _cors(web.json_response({"ok": False, "error": "sheets_yoq"}, status=503))
 
-    resp = web.Response(text=text, content_type="text/csv", charset="utf-8")
-    # 20 mingdan ortiq qator ~1.3 MB; siqilganda ~10 baravar kichik bo'ladi.
-    resp.enable_compression()
+    # Kesh tayyor gzip ko'rinishida turadi (28 MB CSV -> ~4 MB): har so'rovda
+    # qayta siqilmaydi. Gzip qabul qilmaydigan mijozga fayl diskdan beriladi.
+    if "gzip" in request.headers.get("Accept-Encoding", ""):
+        resp = web.Response(body=gz, headers={"Content-Encoding": "gzip",
+                                              "Content-Type": "text/csv; charset=utf-8"})
+    else:
+        resp = web.FileResponse(sheets.CACHE_FILE, headers={"Content-Type": "text/csv; charset=utf-8"})
     return _cors(resp)
 
 
@@ -2972,7 +2976,7 @@ async def main():
     asyncio.create_task(hpchatstat.kuzatuvchi())
     # Panel keshini oldindan to'ldiramiz: birinchi so'rov 15 soniya kutmasin.
     if DASH_TOKEN:
-        asyncio.create_task(sheets.read_csv())
+        asyncio.create_task(sheets.read_gz())
 
     runner = web.AppRunner(app)
     await runner.setup()
