@@ -36,6 +36,7 @@ hpfilms.STORE = os.path.join(TMP, "films.json")
 hppleyer.STORE = os.path.join(TMP, "pleyer.json")
 hppleyer.STAT = os.path.join(TMP, "pleyer_stat.json")
 hppleyer.META = os.path.join(TMP, "pleyer_meta.json")
+hppleyer.KESH = os.path.join(TMP, "pleyer_kesh")
 
 ok = fail = 0
 def check(name, cond):
@@ -95,7 +96,7 @@ async def amain():
     # --- Kalit ---
     k = hppleyer.make_key(42, now=1000)
     check("kalit o'z vaqtida ishlaydi", hppleyer.check_key(k, now=1000 + 3600) == 42)
-    check("kalit 6 soatdan keyin eskiradi", hppleyer.check_key(k, now=1000 + 6 * 3600 + 1) is None)
+    check("kalit 24 soatdan keyin eskiradi", hppleyer.check_key(k, now=1000 + 24 * 3600 + 1) is None)
     check("o'zgartirilgan kalit rad etiladi", hppleyer.check_key(k.replace("42.", "43.", 1), now=1000) is None)
 
     # --- Ruxsat ---
@@ -145,11 +146,17 @@ async def amain():
     kech[0] = 0.3                     # birinchisidan boshqa bo'laklar sekin keladi
     gen = asl_chunks(it_k, 0, len(KATTA) - 1)
     await gen.__anext__()
-    check("oldindan 4 tagacha bo'lak so'raladi", 2 <= len(sorovlar) <= 5)
+    check("boshida bitta kichik bo'lak so'raladi (behuda yuklanmasin)", sorovlar == [0])
+    await gen.__anext__()
+    kech[0] = 5                       # endi so'raladiganlari yopilguncha tugamaydi
+    await gen.__anext__()
+    await asyncio.sleep(0.01)         # yangi so'ralganlari ishga tushsin
+    check("keyin asta ko'payadi, 4 tadan oshmaydi", len(sorovlar) == 5 and len(sorovlar) - 3 <= hppleyer.PARALLEL)
+    jami = len(sorovlar)
     await gen.aclose()
     await asyncio.sleep(0.05)
     check("tomoshabin yopsa kutilayotgan bo'laklar bekor qilinadi, yangisi so'ralmaydi",
-          sorted(bekor) == sorted(sorovlar[1:]) and len(sorovlar) == 4)
+          bekor and set(bekor) <= set(sorovlar[3:]) and len(sorovlar) == jami)
     hppleyer._blok, hppleyer._get_client = asl_blok, asl_client
 
     # --- HTTP ---
@@ -218,7 +225,9 @@ async def amain():
         check("a'zo oddiy odam - nusxalar va kalit", j7.get("ready") and hppleyer.check_key(j7["key"]) == 7)
         hppleyer._ochiq_oqim = hppleyer.MAX_OQIM
         r = await cl.post("/api/pleyer", json={"film": "hp1"}, headers={"X-Telegram-Init-Data": init_data(7)})
-        check("oqimlar chegarasida - band", (await r.json()) == {"ok": False, "error": "band"})
+        jb = await r.json()
+        check("oqimlar chegarasida - band, lekin nusxalar bor (Telegram'ga olish uchun), kalit yo'q",
+              jb["error"] == "band" and not jb["ok"] and len(jb["versions"]) == len(j7["versions"]) and "key" not in jb)
         hppleyer._ochiq_oqim = 0
         u7 = "/api/pleyer/v/hp1_ru?k=" + j7["key"]
         await (await cl.get(u7)).read()
@@ -283,7 +292,13 @@ async def amain():
             j = min(end, i + 70000)          # bo'laklar chegarasi "hev1" ni kesib o'tishi ham sinaladi
             yield d[i:j + 1]
             i = j + 1
-    hppleyer._chunks = mp4_chunks
+    olingan = []
+
+    async def mp4_sanoq(item, start, end):
+        olingan.append((start, end))
+        async for ch in mp4_chunks(item, start, end):
+            yield ch
+    hppleyer._chunks = mp4_sanoq
     hpfilms._data["map"]["hp3_uz@hd"] = {"mid": 50, "name": "hp3.mp4", "size": len(hev)}
     hpfilms._data["map"]["hp3_uz"] = {"mid": 51, "name": "hp3.mp4", "size": len(avc10)}
     m = await hppleyer.meta("hp3_uz@hd", hppleyer.nusxa("hp3_uz@hd"))
@@ -294,6 +309,47 @@ async def amain():
     check("nusxalarda video turi va 10 bit belgisi", vs3["hp3_uz@hd"]["codec"] == "hev1" and vs3["hp3_uz"]["p10"] is True
           and vs3["hp3_uz@hd"]["p10"] is False)
     check("video turi faylga yozildi", json.load(open(hppleyer.META))["hp3_uz@hd"]["p"] == m["p"])
+    # --- Tez boshlanish: fayl boshi va mundarijasi diskda ---
+    eski_bosh = hppleyer.KESH_BOSH
+    hppleyer.KESH_BOSH = 5000
+    n3 = hppleyer.nusxa("hp3_uz@hd")
+    check("boshi va mundarijasi saqlandi", await hppleyer._kesh_yasa("hp3_uz@hd", n3) is True)
+    check("ikkinchi marta qayta olinmaydi", await hppleyer._kesh_yasa("hp3_uz@hd", n3) is False)
+    moov = hev.rfind(b"moov") - 4
+    check("saqlangan qismlar to'g'ri joyda", [(q[0], q[1]) for q in hppleyer._kesh_qismlar("hp3_uz@hd", n3)]
+          == [(0, 5000), (moov, len(hev) - moov)])
+
+    async def oqi(a, b):
+        olingan.clear()
+        d = b""
+        async for ch in hppleyer._oqim("hp3_uz@hd", n3, a, b):
+            d += ch
+        return d
+    check("boshi Telegram'siz beriladi", await oqi(0, 4999) == hev[:5000] and olingan == [])
+    check("mundarija Telegram'siz beriladi", await oqi(moov, len(hev) - 1) == hev[moov:] and olingan == [])
+    check("butun fayl: bayt-baytiga to'g'ri, faqat o'rtasi Telegram'dan",
+          await oqi(0, len(hev) - 1) == hev and olingan == [(5000, moov - 1)])
+    check("o'rtadan boshlansa ham to'g'ri", await oqi(4990, moov + 10) == hev[4990:moov + 11])
+    for f in os.listdir(hppleyer.KESH):
+        os.remove(os.path.join(hppleyer.KESH, f))
+    check("disk fayli yo'qolsa - Telegram'dan, xatosiz", await oqi(0, len(hev) - 1) == hev and olingan)
+    check("yo'qolgani qayta saqlanadi", await hppleyer._kesh_yasa("hp3_uz@hd", n3) is True)
+    boshqa = dict(n3, size=n3["size"] + 1)
+    check("fayl almashsa (hajmi boshqa) eski qism ishlatilmaydi", hppleyer._kesh_qismlar("hp3_uz@hd", boshqa) == [])
+    hppleyer.KESH_BOSH = eski_bosh
+
+    # --- Hozir nechta odam ko'ryapti ---
+    hppleyer._korayotgan.clear()
+    async with TestClient(TestServer(app)) as cl:
+        hd = {"X-Telegram-Init-Data": init_data(42)}
+        r = await cl.post("/api/pleyer", json={"ping": 1}, headers=hd)
+        check("faqat so'ragan odam sanalmaydi", (await r.json()) == {"ok": True, "kor": 0})
+        r = await cl.post("/api/pleyer", json={"ping": 1, "oyn": 1}, headers=hd)
+        check("ko'rayotgan odam sanaladi", (await r.json())["kor"] == 1)
+        await cl.post("/api/pleyer", json={"ping": 1, "oyn": 1}, headers=hd)
+        check("bir odam ikki marta sanalmaydi, daqiqasi qo'shiladi", hppleyer.hozir() == 1
+              and hppleyer._stat[hppleyer._kun()]["t"] == {"42": 1.4})
+    check("belgi bermay qolgan odam sanoqdan chiqadi", hppleyer.hozir(hppleyer.time.time() + hppleyer.KOR_T + 1) == 0)
     P = m["p"]
     async with TestClient(TestServer(app)) as cl:
         u3 = "/api/pleyer/v/%s?k=%s" % (urllib.parse.quote("hp3_uz@hd"), hppleyer.make_key(42))

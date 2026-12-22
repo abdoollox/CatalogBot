@@ -95,6 +95,35 @@ check("qisqa nom rad", G.yangi(2, "ab", "", "filmlar", "uz") == (False, "nom"))
 check("yangi g'oya", G.yangi(2, "Serial uchun alohida bo'lim", "batafsil", "noma'lum", "ru") == (True, None))
 m = G.meniki(2)
 check("o'z ro'yxati", len(m) == 1 and m[0]["holat"] == "yangi" and m[0]["bolim"] == "boshqa")
+# --- yangi odamga so'rovnoma darrov chiqmaydi (egasi, 2026-12-22)
+from datetime import datetime, timedelta, timezone   # noqa: E402
+T0 = datetime(2026, 10, 1, tzinfo=timezone.utc)
+check("birinchi soatlarda yangi", A.yangi_odam(2, T0 + timedelta(hours=1)) and A.yangi_odam(2, T0 + timedelta(hours=A.YANGI_SOAT, seconds=-1)))
+check("bir kundan keyin yangi emas", not A.yangi_odam(2, T0 + timedelta(hours=A.YANGI_SOAT)))
+check("bazada yo'q odam - yangi", A.yangi_odam(777))
+
+
+class _Req:
+    method, headers = "POST", {}
+    def __init__(self, body): self.b = body
+    async def json(self): return self.b
+
+
+def _sorov(uid, body):
+    import json
+    A._cfg.update({"cors": lambda r: r, "verify_init_data": lambda x: {"id": uid}, "admin_ids": (42,)})
+    return json.loads(asyncio.run(A.api_anketa(_Req(body))).text)
+
+
+c = hpcup._connect()
+c.execute("INSERT INTO users (user_id, first_name, created_at) VALUES (9, 'Y', ?)", (datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),))
+c.commit()
+c.close()
+j = _sorov(9, {})
+check("yangi odamga karta yopiq", j["ok"] and j["on"] is False and j["erta"])
+check("xabardagi tugma bilan kirsa - ochiladi", _sorov(9, {"havola": 1})["on"] is True)
+check("eski odamga avvalgidek", _sorov(2, {})["on"] is True)
+
 for i in range(G.KUNIGA - 1):
     G.yangi(2, "G'oya %d" % i, "", "xogvarts", "ru")
 check("kunlik chegara", G.yangi(2, "Yana bitta", "", "filmlar", "ru") == (False, "kop"))

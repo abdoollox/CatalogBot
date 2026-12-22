@@ -11,6 +11,7 @@ Panel - GET /api/anketa/panel (X-Dash-Token): har variantga nechta javob va yozm
 import asyncio
 import json
 import logging
+from datetime import datetime, timedelta, timezone
 
 from aiohttp import web
 
@@ -42,6 +43,7 @@ ANKETA = {
 SOVGA = 20          # javob bergan odamga bir marta (egasi, 2026-11-04)
 MATN_KAM = 3        # yozma javobda shundan kam harf bo'lsa sovg'a berilmaydi (egasi tasdiqladi)
 MATN_MAX = 300
+YANGI_SOAT = 24     # botga birinchi kirganiga shuncha soat bo'lmagan odamga karta ko'rsatilmaydi (egasi, 2026-12-22)
 
 _cfg = {}
 
@@ -97,6 +99,24 @@ def _bormi(uid):
         return conn.execute("SELECT 1 FROM anketa_javob WHERE anketa=? AND user_id=?", (ANKETA["id"], int(uid))).fetchone() is not None
     finally:
         conn.close()
+
+
+def yangi_odam(uid, now=None):
+    """Hali YANGI_SOAT o'tmagan (yoki bazada yo'q) odam - so'rovnoma unga keyinroq chiqadi."""
+    conn = hpcup._connect()
+    try:
+        r = conn.execute("SELECT created_at FROM users WHERE user_id=?", (int(uid),)).fetchone()
+    finally:
+        conn.close()
+    if not r or not r["created_at"]:
+        return True
+    try:
+        t = datetime.fromisoformat(str(r["created_at"]).replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return False
+    return (now or datetime.now(timezone.utc)) - t < timedelta(hours=YANGI_SOAT)
 
 
 def _yoz(uid, toza, til):
@@ -194,6 +214,9 @@ async def api_anketa(request):
                 pass
         return cors(web.json_response({"ok": True, "on": True, "id": ANKETA["id"], "done": True, "yangi": yangi, "galleon": gal}))
     done = await asyncio.to_thread(_bormi, uid)
+    # Xabardagi tugma bilan kirgan odam ({havola: 1}) kutmaydi - u so'rovnomani o'zi ochdi
+    if not done and not admin and not body.get("havola") and await asyncio.to_thread(yangi_odam, uid):
+        return cors(web.json_response({"ok": True, "on": False, "erta": True}))
     return cors(web.json_response({"ok": True, "on": True, "id": ANKETA["id"], "done": done, "preview": not YOQIQ,
                                    "admin": admin, "sovga": SOVGA, "kam": MATN_KAM}))
 

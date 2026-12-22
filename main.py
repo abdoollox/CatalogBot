@@ -451,11 +451,8 @@ async def is_subscribed(user_id):
 
 @dp.message(CommandStart())    
 async def start_cmd(message: types.Message, command: CommandObject):
-    try:
-        await message.delete()
-    except Exception:
-        pass 
-        
+    # /start xabari O'CHIRILMAYDI (egasi, 2026-12-22): o'chirilsa Telegram "botga hali hech narsa
+    # aytilmagan" deb hisoblab, odamga START tugmasini qayta ko'rsatadi.
     raw = (command.args or "").strip()
     user_id = message.from_user.id
     payload, inviter_id, source = parse_payload(raw)

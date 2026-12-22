@@ -23,6 +23,10 @@ Ilova uchun:
     GET  /api/pleyer/v/<nusxa>?k=   - video oqimi (Range bilan; <video> sarlavha yubora olmaydi -
                                       imzo manzilda, faqat raqam/muddat/imzo, 6 soat)
 
+TEZ BOSHLANISH (2026-12-22): fayllarning mundarijasi (moov, ~8 MB) fayl OXIRIDA. Film boshlanishidan oldin
+pleyer uni to'liq olishi shart, Telegram'dan esa bu 20-40 soniya olardi - ko'p odam kutmay ketardi. Endi har nusxaning
+boshi va mundarijasi serverda turadi (/data/pleyer_kesh, 52 nusxa ~0,5 GB), qolgani avvalgidek Telegram'dan.
+
 TRAFIK: har tomosha serverdan o'tadi - kunlik hisob /data/pleyer_stat.json da (/pleyer ko'rsatadi).
 """
 
@@ -45,13 +49,21 @@ import hpfilms
 STORE = "/data/pleyer.json"
 STAT = "/data/pleyer_stat.json"
 META = "/data/pleyer_meta.json"     # har nusxaning video turi (fayl ichidan bir marta o'qiladi)
+KESH = "/data/pleyer_kesh"         # fayllarning boshi va mundarijasi (tez boshlanish uchun)
 SESSION = "/data/pleyer"          # Telethon o'zi ".session" qo'shadi
-KEY_TTL = 6 * 3600
+KEY_TTL = 24 * 3600               # 6 soat edi: pleyerni ochiq qoldirib keyin qaytganda film to'xtab qolardi (2026-12-22)
 REQ = 512 * 1024                  # Telegram'dan bir so'rovda olinadigan bo'lak (eng ko'pi 512 KB)
 MSG_TTL = 20 * 60                 # xabar (fayl havolasi) shuncha vaqt eslab qolinadi
 STAT_KUN = 30                     # statistika necha kun saqlanadi
 MAX_OQIM = 30                     # bir vaqtda shuncha oqimdan ko'p bo'lsa yangi tomosha boshlanmaydi ("band")
                                   # (har oqim xotirada ~4 MB; konteyner 384 MB, bot o'zi ~170 MB)
+
+KESH_BOSH = 2 * 1024 * 1024       # har fayl boshidan shuncha saqlanadi
+KESH_MOOV_MAX = 40 * 1024 * 1024  # bundan katta mundarija saqlanmaydi
+ERKIN = 16 * 1024 * 1024          # oqimning shuncha qismi cheklovsiz, keyin tezlik film tezligidan SUR baravar -
+SUR = 3.0                         # bir kishi oldindan ko'p yuklab, yangi kelganlarning navbatini band qilmasin
+SUR_MIN = 400 * 1024              # (bayt/soniya) - davomiyligi noma'lum yoki kichik fayllar uchun eng past chegara
+KOR_T = 100                       # soniya: shu vaqt ichida belgi bergan odam "hozir ko'ryapti" deb sanaladi
 
 _cfg = {}
 _data = {"api_id": 0, "api_hash": "", "ochiq": False}
@@ -67,6 +79,7 @@ _korildi = set()                  # (kun, odam, nusxa) - jadvalga bir marta yozi
 _ismlar = {}                      # odam -> Telegram ma'lumoti (pleyer ochilganda; jurnalga ismi bilan yozilsin)
 _meta = {}                        # nusxa -> {"s": hajm, "c": video turi, "p": almashtiriladigan joy}
 _meta_locks = {}
+_korayotgan = {}                  # odam -> oxirgi belgi vaqti ("hozir N kishi ko'ryapti")
 
 
 # --- SAQLASH ---
@@ -132,6 +145,24 @@ def _stat_add(uid=None, nusxa=None, bayt=0):
         if uid is not None and uid not in k["u"]:
             k["u"].append(uid)
     _stat_dirty = True
+
+
+def _korish_belgi(uid, daqiqa=0):
+    """Odam hozir film ko'ryapti. daqiqa > 0 - kunlik haqiqiy tomosha hisobiga ham qo'shiladi."""
+    global _stat_dirty
+    _korayotgan[int(uid)] = time.time()
+    if daqiqa:
+        t = _stat.setdefault(_kun(), {"b": 0, "n": 0, "u": []}).setdefault("t", {})
+        t[str(uid)] = round(t.get(str(uid), 0) + daqiqa, 1)
+        _stat_dirty = True
+
+
+def hozir(now=None):
+    """Shu daqiqada film ko'rayotgan odamlar soni."""
+    chegara = (now or time.time()) - KOR_T
+    for u in [u for u, t in _korayotgan.items() if t < chegara]:
+        _korayotgan.pop(u, None)
+    return len(_korayotgan)
 
 
 def ready():
@@ -275,6 +306,7 @@ async def _message(c, mid, fresh=False):
 
 
 BLOK = 1024 * 1024                # bir vazifa oladigan bo'lak (2 ta so'rov)
+PING_DAQ = 0.7                    # ilova 40 soniyada bir belgi beradi
 PARALLEL = 4                      # bir vaqtda nechta bo'lak so'raladi (2026-10-17: ketma-ket ~0,5 MB/s edi)
 
 
@@ -312,22 +344,128 @@ async def _chunks(item, start, end):
     c = await _get_client()
     if c is None:
         raise RuntimeError("ulanish yo'q")
-    bosh = start - start % BLOK
-    joylar = list(range(bosh, end + 1, BLOK))
+    # Birinchi bo'lak kichik (512 KB) va parallel so'rovlar asta ko'payadi (1, 2, 3, 4): birinchi baytlar tez keladi,
+    # tomoshabin darhol yopib ketsa behuda yuklangan qism kam bo'ladi (ilgari har so'rovda ~4 MB isrof edi).
+    joylar, o = [], start - start % REQ
+    while o <= end:
+        n = REQ if not joylar else BLOK - o % BLOK
+        joylar.append((o, min(n, item["size"] - o)))
+        o += n
     navbat = []
     try:
-        for i, off in enumerate(joylar):
-            while len(navbat) < PARALLEL and len(navbat) + i < len(joylar):
-                o = joylar[i + len(navbat)]
-                navbat.append(asyncio.ensure_future(_blok(c, item, o, min(BLOK, item["size"] - o))))
+        for i, (off, uz) in enumerate(joylar):
+            while len(navbat) < min(PARALLEL, i + 1) and len(navbat) + i < len(joylar):
+                navbat.append(asyncio.ensure_future(_blok(c, item, *joylar[i + len(navbat)])))
             data = await navbat.pop(0)
             a = max(start, off) - off
-            b = min(end, off + BLOK - 1) - off + 1
+            b = min(end, off + uz - 1) - off + 1
             if a < b:
                 yield data[a:b]
     finally:
         for t in navbat:
             t.cancel()
+
+
+# --- TEZ BOSHLANISH: FAYL BOSHI VA MUNDARIJASI SERVERDA ---
+
+def _kesh_nomi(vkey, item, off, n):
+    return os.path.join(KESH, "%s.%d.%d.%d" % (re.sub(r"[^a-z0-9_]", "-", vkey), item["size"], off, n))
+
+
+def _kesh_qismlar(vkey, item):
+    """Diskda tayyor turgan qismlar: [(boshi, uzunligi, fayl)]. Fayl almashgan bo'lsa (hajmi boshqa) - eskisi olinmaydi."""
+    m = _meta.get(vkey) or {}
+    if m.get("s") != item["size"]:
+        return []
+    return [(off, n, _kesh_nomi(vkey, item, off, n)) for off, n in m.get("k", ())]
+
+
+def _fayldan(yol, joy, n):
+    with open(yol, "rb") as f:
+        f.seek(joy)
+        return f.read(n)
+
+
+async def _oqim(vkey, item, start, end):
+    """[start, end] baytlari: saqlangan qismlar diskdan, qolgani Telegram'dan - tartib bilan."""
+    qismlar = _kesh_qismlar(vkey, item)
+    pos = start
+    while pos <= end:
+        q = next((q for q in qismlar if q[0] <= pos < q[0] + q[1]), None)
+        if q:
+            n = min(end + 1, q[0] + q[1], pos + 256 * 1024) - pos
+            try:
+                data = await asyncio.to_thread(_fayldan, q[2], pos - q[0], n)
+            except OSError:
+                data = b""
+            if len(data) == n:
+                yield data
+                pos += n
+                continue
+            qismlar.remove(q)              # fayl yo'q yoki chala - Telegram'dan olamiz
+            continue
+        keyingi = min([q[0] for q in qismlar if q[0] > pos] + [end + 1])
+        gen = _chunks(item, pos, min(end, keyingi - 1))
+        try:
+            async for ch in gen:
+                yield ch
+                pos += len(ch)
+        finally:
+            await gen.aclose()
+        if pos < min(end + 1, keyingi):
+            raise EOFError("Telegram kam bayt berdi")
+
+
+async def _kesh_yasa(vkey, item):
+    """Bitta nusxaning boshi va mundarijasini diskka oladi. True - yangi yozildi."""
+    m = await meta(vkey, item)
+    if m.get("s") != item["size"] or "k" in m and all(os.path.exists(q[2]) for q in _kesh_qismlar(vkey, item)):
+        return False
+    joy = await _moov_joyi(item)
+    if not joy:
+        return False
+    kerak = [(0, min(KESH_BOSH, item["size"]))]
+    if joy[1] <= KESH_MOOV_MAX:
+        kerak.append((joy[0], min(joy[1], item["size"] - joy[0])))
+    os.makedirs(KESH, exist_ok=True)
+    for off, n in kerak:
+        yol = _kesh_nomi(vkey, item, off, n)
+        if os.path.exists(yol) and os.path.getsize(yol) == n:
+            continue
+        data = await _read(item, off, n)
+        if len(data) != n:
+            return False
+        with open(yol + ".tmp", "wb") as f:
+            f.write(data)
+        os.replace(yol + ".tmp", yol)
+    m["k"] = [list(q) for q in kerak]
+    _meta_save()
+    # Shu nusxaning eski (almashgan) fayllari
+    yangi = {os.path.basename(_kesh_nomi(vkey, item, off, n)) for off, n in kerak}
+    nom = os.path.basename(_kesh_nomi(vkey, item, 0, 0)).split(".")[0] + "."
+    for f in os.listdir(KESH):
+        if f.startswith(nom) and f not in yangi:
+            os.remove(os.path.join(KESH, f))
+    return True
+
+
+async def _kesh_hammasi():
+    """Hamma nusxalar navbat bilan, bittadan (server interneti kichik). Tayyorlari o'tkaziladi."""
+    import catalog
+    soni = 0
+    for film in catalog.FILMS:
+        for v in versions(film):
+            it = nusxa(v["v"])
+            if not it or not it["size"]:
+                continue
+            try:
+                if await asyncio.wait_for(_kesh_yasa(v["v"], it), 180):
+                    soni += 1
+                    await asyncio.sleep(2)
+            except Exception as e:
+                logging.warning("Pleyer: %s boshi saqlanmadi: %s: %s", v["v"], type(e).__name__, e)
+    if soni:
+        logging.info("Pleyer: %d ta nusxaning boshi va mundarijasi saqlandi", soni)
 
 
 # --- RANGE ---
@@ -402,6 +540,14 @@ def _stsd(d, base):
 
 
 async def _taxlil(item):
+    joy = await _moov_joyi(item)
+    if not joy:
+        return {"c": "", "p": None}
+    return _stsd(await _read(item, joy[0], min(joy[1], MOOV_OQ)), joy[0])
+
+
+async def _moov_joyi(item):
+    """Mundarijaning (moov) fayldagi joyi va hajmi yoki None."""
     size = item["size"]
     off, buf_off, buf = 0, 0, b""
     for _ in range(16):                 # yuqori qutilar: ftyp, free, mdat, moov...
@@ -416,11 +562,11 @@ async def _taxlil(item):
         elif bsize == 0:
             bsize = size - off
         if typ == b"moov":
-            return _stsd(await _read(item, off, min(bsize, MOOV_OQ)), off)
+            return off, bsize
         if bsize < 8:
             break
         off += bsize
-    return {"c": "", "p": None}
+    return None
 
 
 def _meta_save():
@@ -486,6 +632,7 @@ async def _meta_hammasi():
                 await asyncio.sleep(1)
     if soni:
         logging.info("Pleyer: %d ta nusxaning video turi aniqlandi", soni)
+    await _kesh_hammasi()
 
 
 async def _meta_fon(vs):
@@ -515,6 +662,11 @@ async def api_info(request):
     if len(_ismlar) > 3000:
         _ismlar.clear()
     _ismlar[uid] = {k: user.get(k) for k in ("id", "first_name", "last_name", "username")}
+    # Ilova har 40 soniyada: "ko'ryapman" (oyn: 1) yoki shunchaki sonini so'raydi. Yengil javob, bazasiz.
+    if body.get("ping"):
+        if body.get("oyn"):
+            _korish_belgi(uid, PING_DAQ)
+        return cors(web.json_response({"ok": True, "kor": hozir()}))
     film = str(body.get("film") or "")[:12]
     if not ready():
         return cors(web.json_response({"ok": True, "ready": False, "versions": []}))
@@ -525,13 +677,15 @@ async def api_info(request):
                 return cors(web.json_response({"ok": False, "error": "not_subscribed"}))
         except Exception as e:
             logging.warning("Pleyer: a'zolik tekshirilmadi: %s", e)
-    if _ochiq_oqim >= MAX_OQIM:
-        return cors(web.json_response({"ok": False, "error": "band"}))
     vs = versions(film)
+    if _ochiq_oqim >= MAX_OQIM:
+        # Nusxalar ro'yxati baribir boradi: shu yerda ko'rib bo'lmasa ham, filmni Telegram'ga olsa bo'ladi
+        logging.warning("Pleyer: band (%d oqim)", _ochiq_oqim)
+        return cors(web.json_response({"ok": False, "error": "band", "versions": vs, "kor": hozir()}))
     if any("codec" not in v for v in vs):
         asyncio.get_event_loop().create_task(_meta_fon(vs))     # birinchi tomoshagacha tayyor tursin
     return cors(web.json_response({
-        "ok": True, "ready": True, "versions": vs, "key": make_key(uid),
+        "ok": True, "ready": True, "versions": vs, "key": make_key(uid), "kor": hozir(),
         "base": _cfg.get("public_base", "") + "/api/pleyer/v/",
     }))
 
@@ -584,11 +738,20 @@ async def api_video(request):
     await resp.prepare(request)
     _ochiq_oqim += 1
     yuborildi = 0
-    gen = _chunks(item, start, end)
+    tezlik = max(SUR_MIN, SUR * size / item["dur"]) if item.get("dur") else 0
+    t0 = None
+    gen = _oqim(vkey, item, start, end)
     try:
         async for chunk in gen:
             await resp.write(_yamoq(chunk, start + yuborildi, patch))
             yuborildi += len(chunk)
+            if yuborildi > ERKIN:
+                _korish_belgi(uid)
+                if tezlik:
+                    t0 = t0 or time.time() - (yuborildi - ERKIN) / tezlik
+                    kut = (yuborildi - ERKIN) / tezlik - (time.time() - t0)
+                    if kut > 0.05:
+                        await asyncio.sleep(min(kut, 5))
         await resp.write_eof()
     except (ConnectionResetError, asyncio.CancelledError):
         pass                       # tomoshabin o'tkazib yubordi yoki yopdi - odatiy hol
@@ -629,11 +792,14 @@ def holat_text():
     qator = []
     for k in sorted(_stat)[-7:][::-1]:
         s = _stat[k]
-        qator.append("%s: %s, %d tomosha, %d kishi" % (k, _gb(s.get("b", 0)), s.get("n", 0), len(s.get("u", []))))
+        t = s.get("t") or {}
+        qator.append("%s: %s, ochgan %d kishi%s" % (
+            k, _gb(s.get("b", 0)), len(s.get("u", [])),
+            ", 5+ daqiqa ko'rgan %d, 1+ soat %d" % (sum(x >= 5 for x in t.values()), sum(x >= 60 for x in t.values())) if t else ""))
     jami = sum(s.get("b", 0) for s in _stat.values())
-    return ("🎬 Pleyer (ilova ichida ko'rish)\nUlanish: %s\nRejim: %s\nHozir uzatilmoqda: %d ta oqim\n\n"
+    return ("🎬 Pleyer (ilova ichida ko'rish)\nUlanish: %s\nRejim: %s\nHozir ko'ryapti: %d kishi (%d ta oqim, chegara %d)\n\n"
             "Trafik (oxirgi 7 kun):\n%s\nJami %d kunda: %s" % (
-                ulanish, rejim, _ochiq_oqim, "\n".join(qator) or "—", len(_stat), _gb(jami)))
+                ulanish, rejim, hozir(), _ochiq_oqim, MAX_OQIM, "\n".join(qator) or "—", len(_stat), _gb(jami)))
 
 
 async def on_pleyer_command(message: types.Message):
