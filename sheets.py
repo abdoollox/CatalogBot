@@ -35,23 +35,68 @@ if _configured():
 else:
     logging.warning("Sheets sozlanmagan (kalit yoki SHEET_ID yo'q).")
 
+# --- YOZISH: ORQA FONDA, NAVBAT BILAN (2026-12-22) ---
+# Jadval 290 ming qatordan oshgach bitta qator yozish ~6 soniya oladigan bo'ldi va bot shuncha vaqt
+# odamga javob bermay turardi: /start dan keyingi birinchi xabar, «Yuklab olish», dars natijasi...
+# Endi append_click faqat navbatga qo'yadi, jadvalga alohida vazifa yozadi - tartib bilan, yig'ilganini
+# bittada. Asosiy yozuv baribir hp.db da (hpevents) - u darhol yoziladi.
+TOPLASH = 1.0        # soniya: birinchi yozuvdan keyin shuncha kutib, yig'ilganini birga yozamiz
+BIR_MARTA = 200      # bir so'rovda eng ko'pi
+NAVBAT_MAX = 5000    # jadval uzoq ishlamasa xotira to'lmasin (eng eskilari tashlanadi - hp.db da bor)
+URINISH = 3
+_navbat = []
+_yozuvchi = None     # navbatni bo'shatayotgan vazifa
+
+
 async def append_click(user_id, nickname, username, payload, timestamp):
-    global _last_try
-    if not _ws and _configured() and time.time() - _last_try > RETRY_SECONDS:
-        # Vaqtni oldindan belgilaymiz: bir vaqtda kelgan boshqa yozuvlar
-        # parallel ravishda yana ulanishga urinmasin.
-        _last_try = time.time()
-        await asyncio.to_thread(_connect)
-    if not _ws:
+    """Yozuvni navbatga qo'yadi va darhol qaytadi."""
+    global _yozuvchi
+    if not _ws and not _configured():
         return
+    _navbat.append([str(user_id), nickname, username, payload, timestamp])
+    if len(_navbat) > NAVBAT_MAX:
+        logging.error("Sheets navbati to'ldi, %d ta eski yozuv tashlandi", len(_navbat) - NAVBAT_MAX)
+        del _navbat[:len(_navbat) - NAVBAT_MAX]
+    if _yozuvchi is None or _yozuvchi.done():
+        _yozuvchi = asyncio.create_task(_boshat())
+
+
+async def _boshat(toplash=None):
+    """Navbatni oxirigacha jadvalga yozadi."""
+    global _last_try
+    xato = 0
+    while _navbat:
+        await asyncio.sleep(TOPLASH if toplash is None else toplash)
+        if not _ws and time.time() - _last_try > RETRY_SECONDS:
+            _last_try = time.time()
+            await asyncio.to_thread(_connect)
+        if not _ws:
+            return                    # keyingi yozuvda yana urinadi, navbat saqlanib turadi
+        qism = _navbat[:BIR_MARTA]
+        del _navbat[:len(qism)]
+        try:
+            await asyncio.to_thread(_ws.append_rows, qism, value_input_option="USER_ENTERED")
+            xato = 0
+        except Exception as e:
+            xato += 1
+            logging.error("Sheetsga yozishda xato (%d ta yozuv, %d-urinish): %s", len(qism), xato, e)
+            if xato >= URINISH:
+                return                # shu qism tashlandi (hp.db da bor); qolgani keyingi yozuv bilan ketadi
+            _navbat[:0] = qism
+            await asyncio.sleep(5 * xato)
+
+
+async def yozib_bol(kutish=6):
+    """Bot to'xtayotganda: navbatda qolganini yozib ulguramiz."""
+    v = _yozuvchi
+    if v is None or v.done():
+        if not _navbat:
+            return
+        v = asyncio.ensure_future(_boshat(0))
     try:
-        await asyncio.to_thread(
-            _ws.append_row,
-            [str(user_id), nickname, username, payload, timestamp],
-            value_input_option="USER_ENTERED"
-        )
+        await asyncio.wait_for(asyncio.shield(v), kutish)
     except Exception as e:
-        logging.error(f"Sheetsga yozishda xato: {e}")
+        logging.warning("Sheets navbati yozib bo'linmadi (%d ta qoldi): %s", len(_navbat), type(e).__name__)
 
 
 # --- KUZATUV PANELI UCHUN O'QISH ---

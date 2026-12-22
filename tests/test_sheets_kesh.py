@@ -122,6 +122,51 @@ async def main():
     check("read_gz javob beradi", gzip.decompress(await sheets.read_gz()) == oldin)
     check("read_csv matn", (await sheets.read_csv()).startswith("User ID,"))
 
+    # 8) Yozish orqa fonda: jadval sekin bo'lsa ham bot kutib turmaydi (2026-12-22: har javob ~6 soniya kechikardi)
+    import time
+
+    class Sekin:
+        def __init__(self):
+            self.yozildi, self.sorov, self.xato = [], 0, 0
+
+        def append_rows(self, rows, value_input_option=None):
+            self.sorov += 1
+            time.sleep(0.15)
+            if self.xato:
+                self.xato -= 1
+                raise Exception("APIError 503")
+            self.yozildi += [r[3] for r in rows]
+    await asyncio.sleep(0.2)          # 7-qadamda boshlangan fon yangilanishi tugasin
+    asl_sleep = asyncio.sleep
+    sheets.TOPLASH = 0.02
+    w = sheets._ws = Sekin()
+    t = time.time()
+    for i in range(30):
+        await sheets.append_click(i, "Ism", "@u", "p%d" % i, "vaqt")
+    check("30 ta yozuv botni kuttirmaydi", time.time() - t < 0.1)
+    await sheets._yozuvchi
+    check("hammasi tartib bilan, bitta so'rovda yozildi", w.yozildi == ["p%d" % i for i in range(30)] and w.sorov == 1)
+    await sheets.append_click(1, "Ism", "@u", "keyin", "vaqt")
+    await sheets.yozib_bol()
+    check("bot to'xtayotganda navbat yozib bo'linadi", w.yozildi[-1] == "keyin" and not sheets._navbat)
+    sheets.asyncio.sleep = lambda s: asl_sleep(0)          # qayta urinish kutishi sinovda o'tkaziladi
+    w.xato = 2
+    await sheets.append_click(1, "Ism", "@u", "xatodan-keyin", "vaqt")
+    await sheets._yozuvchi
+    check("vaqtinchalik xatodan keyin qayta yoziladi, bir marta", w.yozildi.count("xatodan-keyin") == 1)
+    w.xato, sorov = 99, w.sorov
+    await sheets.append_click(1, "Ism", "@u", "yozilmaydi", "vaqt")
+    await sheets._yozuvchi
+    check("doimiy xatoda cheksiz urinmaydi", w.sorov - sorov == sheets.URINISH)
+    w.xato = 0
+    await sheets.append_click(1, "Ism", "@u", "tiklandi", "vaqt")
+    await sheets._yozuvchi
+    check("keyingi yozuvlar yana ketadi", w.yozildi[-1] == "tiklandi")
+    sheets.asyncio.sleep = asl_sleep
+    sheets._ws = None
+    await sheets.append_click(1, "Ism", "@u", "sozlanmagan", "vaqt")
+    check("jadval sozlanmagan bo'lsa navbat yig'ilmaydi", not sheets._navbat)
+
 
 asyncio.run(main())
 print("=" * 40)

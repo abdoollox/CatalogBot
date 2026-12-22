@@ -3009,6 +3009,8 @@ async def main():
     except Exception as e:
         logging.error(f"BOT KRITIK XATOGA UCHRADI: {e}")
         raise e
+    finally:
+        await sheets.yozib_bol()      # jadval navbatida qolgan yozuvlar yo'qolmasin
 
 if __name__ == "__main__":
     asyncio.run(main())
