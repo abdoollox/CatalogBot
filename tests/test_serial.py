@@ -72,6 +72,8 @@ async def main():
     check("Сезон 1 серия 4", e("Гарри Поттер. Сезон 1 серия 4") == (1, 4))
     check("2 сезон 7 серия", e("2 сезон 7 серия") == (2, 7))
     check("Season 1 Episode 8", e("Season 1 Episode 8") == (1, 8))
+    check("qism oldin, fasl keyin", e("3-qism 2-fasl") == (2, 3) and e("Гарри Поттер 3 серия 2 сезон") == (2, 3))
+    check("o'zbekcha kirill", e("Гарри Поттер 1-мавсум 2-қисм") == (1, 2) and e("4-қисм") == (1, 4))
     check("E05", e("HP.E05.2026.2160p.mp4") == (1, 5))
     check("yil va sifat qism emas", e("Harry Potter 2026 1080p.mp4") is None)
     check("bo'sh matn", e("") is None and e(None) is None)
@@ -79,8 +81,11 @@ async def main():
 
     bot = FakeBot()
     elonlar = []
-    async def elon(matnlar):
+    tugmalar = []
+    async def elon(matnlar, tugma=None):
         elonlar.append(matnlar)
+        tugmalar.append(tugma)
+    hpserial._soat = lambda: 14
     async def sub(chat):
         return True
     hpserial._cfg.update({"bot": bot, "admin_ids": {42}, "cors": lambda r: r, "elon": elon,
@@ -151,11 +156,40 @@ async def main():
     check("admin bo'lmagan e'lon qila olmaydi", elonlar == [])
     await hpserial.on_elon(Call(42, "srl_elon:1:2"))
     await asyncio.sleep(0)
-    check("e'lon faqat qismi bor tillarga", len(elonlar) == 1 and sorted(elonlar[0]) == ["ru", "uz"]
-          and "2-qism" in elonlar[0]["uz"][0])
+    check("kutayotgan hamma qism bitta xabarda", len(elonlar) == 1 and sorted(elonlar[0]) == ["ru", "uz"]
+          and "1 va 2-qismlar" in elonlar[0]["uz"][0] and "серия 2" in elonlar[0]["ru"][0], )
+    check("tugma serial sahifasini ochadi", tugmalar[-1] == ("serial", ""))
     await hpserial.on_elon(Call(42, "srl_elon:1:2"))
     await asyncio.sleep(0)
     check("bir qism ikki marta e'lon qilinmaydi", len(elonlar) == 1)
+    # Keyinroq boshqa tili qo'shilsa - faqat o'sha til haqida
+    await hpserial.on_group_video(Msg(63, 9, cap="1 серия 1 сезон"))
+    check("keyin qo'shilgan tilga ham tugma chiqadi", bot.sent[-1][2] is not None)
+    hpserial._soat = lambda: 23
+    await hpserial.on_elon(Call(42, "srl_elon:"))
+    await asyncio.sleep(0)
+    check("kechasi xabar ketmaydi", len(elonlar) == 1)
+    hpserial._soat = lambda: 10
+    await hpserial.on_elon(Call(42, "srl_elon:"))
+    await asyncio.sleep(0)
+    check("faqat yangi til", len(elonlar) == 2 and list(elonlar[1]) == ["ru"] and "серия 1" in elonlar[1]["ru"][0])
+    # Sinov videosi o'rniga haqiqiysi tashlandi: sana yangilanadi va tugma chiqadi
+    hpserial._data["eps"]["s1e5_uz"] = {"mid": 70, "at": 1000, "by": "nom"}
+    await hpserial.on_group_video(Msg(71, 7, cap="1-fasl 5-qism"))
+    check("almashgan fayl yangi hisoblanadi", hpserial._data["eps"]["s1e5_uz"]["at"] > 1000 and bot.sent[-1][2] is not None)
+    hpserial._data["eps"].pop("s1e5_uz")
+    # /serial ochiq javobida ham tugma (qismlar sinov paytida tashlangan bo'lsa)
+    javob = []
+    class Shaxsiy:
+        from_user, sender_chat, text = types.SimpleNamespace(id=42), None, "/serial ochiq"
+        chat = types.SimpleNamespace(id=42, type="private")
+        async def answer(self, t, **kw): javob.append((t, kw.get("reply_markup")))
+    hpserial._data["elon"].remove("s1e1_uz")
+    await hpserial.on_serial_command(Shaxsiy())
+    check("/serial ochiq javobida tugma", javob[-1][1] is not None and "1-fasl 1-qism" in javob[-1][0])
+    hpserial._data["elon"].append("s1e1_uz")
+    await hpserial.on_serial_command(Shaxsiy())
+    check("hammasi aytilgan bo'lsa tugma yo'q", javob[-1][1] is None)
 
     # Qism rasmi: mavzuga rasm + izoh
     rasm = Msg(80, 9, cap="1-fasl 2-qism")

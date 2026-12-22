@@ -28,8 +28,10 @@ Rasm hamma til uchun bitta; /data/serial/s1e3.jpg, ilovaga /api/serial/cover/s1e
 Rasmi yo'q qismda ilova umumiy serial rasmini ko'rsatadi.
 
 Yangi qism haqida xabar (boyo'g'li pochtasi + bot): o'zi KETMAYDI. Rejim "ochiq"
-bo'lsa, admin qism bog'langani haqidagi xabar ostidagi tugmani bosadi - noto'g'ri
-fayl tashlansa hammaga xabar ketib qolmasin.
+bo'lsa, admin qism bog'langani haqidagi xabar (yoki /serial javobi) ostidagi tugmani
+bosadi - noto'g'ri fayl tashlansa hammaga xabar ketib qolmasin. Tugma hali xabar
+berilmagan HAMMA qismni bitta xabarga yig'adi (premyerada birdan ikki qism chiqadi,
+2026-12-25), faqat 10:00-21:00 da ishlaydi va serial sahifasini ochadi.
 """
 
 import asyncio
@@ -56,7 +58,7 @@ LANGS = ("uz", "ru", "en")
 SEND_GAP = 4                   # bir odam qism so'rashi orasidagi soniya
 
 _cfg = {}
-# topics: {mavzu raqami: til}; eps: {"s1e3_uz": video}; elon: e'lon qilingan kalitlar
+# topics: {mavzu raqami: til}; eps: {"s1e3_uz": video}; elon: e'lon qilingan kalitlar ("s1e3_uz")
 _data = {"group": None, "topics": {}, "eps": {}, "ochiq": False, "elon": []}
 _oxirgi = {}                   # uid -> oxirgi yuborish vaqti
 
@@ -89,20 +91,24 @@ def _save():
 _SE = [
     re.compile(r"\bs(\d{1,2})\s*[._ -]?\s*e(\d{1,3})\b"),                       # S01E03, s1.e3
     re.compile(r"\b(\d{1,2})x(\d{1,3})\b"),                                     # 1x03
-    re.compile(r"(\d{1,2})\s*[-.]?\s*(?:fasl|mavsum|sezon)\w*\W+(\d{1,3})\s*[-.]?\s*qism"),
+    re.compile(r"(\d{1,2})\s*[-.]?\s*(?:fasl|mavsum|sezon|фасл|мавсум)\w*\W+(\d{1,3})\s*[-.]?\s*(?:qism|қисм)"),
     re.compile(r"(?:сезон|season)\s*(\d{1,2})\W+(?:серия|эпизод|episode|ep)\s*(\d{1,3})"),
     re.compile(r"(\d{1,2})\s*[-.]?\s*сезон\w*\W+(\d{1,3})\s*[-.]?\s*(?:серия|эпизод)"),
 ]
 _E = [
-    re.compile(r"(\d{1,3})\s*[-.]?\s*qism"),                                    # 3-qism
+    re.compile(r"(\d{1,3})\s*[-.]?\s*(?:qism|қисм)"),                            # 3-qism
     re.compile(r"(\d{1,3})\s*[-.]?\s*(?:серия|эпизод)"),                        # 3 серия
     re.compile(r"(?:серия|эпизод|episode|qism)\s*(\d{1,3})"),                   # серия 3, Episode 3
     re.compile(r"\be(?:p)?\s*[._ -]?(\d{1,3})\b"),                              # E03, ep 3
 ]
 
 
+_TESKARI = re.compile(r"(\d{1,3})\s*[-.]?\s*(?:qism|қисм|серия|эпизод)\w*\W+(\d{1,2})\s*[-.]?\s*"
+                      r"(?:fasl|mavsum|sezon|фасл|мавсум|сезон)")
+
+
 def ep_of(text):
-    """Matndan (fasl, qism) yoki None. Fasl yozilmagan bo'lsa - 1."""
+    """Matndan (fasl, qism) yoki None. Fasl yozilmagan bo'lsa - 1. Qism oldin yozilsa ham ("3-qism 2-fasl")."""
     n = (text or "").lower().replace("’", "'").replace("_", " ")
     n = re.sub(r"\b(19|20)\d\d\b|\b\d{3,4}p\b|\b[hx]\.?26[45]\b", " ", n)       # yil, sifat, kodek
     for rx in _SE:
@@ -111,6 +117,9 @@ def ep_of(text):
             s, e = int(m.group(1)), int(m.group(2))
             if 1 <= s <= 20 and 1 <= e <= 99:
                 return s, e
+    m = _TESKARI.search(n)
+    if m and 1 <= int(m.group(2)) <= 20 and 1 <= int(m.group(1)) <= 99:
+        return int(m.group(2)), int(m.group(1))
     for rx in _E:
         m = rx.search(n)
         if m and 1 <= int(m.group(1)) <= 99:
@@ -221,13 +230,32 @@ def _place(it, s, e, lang, how):
     if old and old.get("by") == "qolda" and how != "qolda":
         return False
     yangi = old is None
-    _data["eps"][k] = dict(it, by=how, at=(old or {}).get("at") or int(time.time()))
+    # Xabar berilmagan qismning fayli almashsa (masalan sinov videosi o'rniga haqiqiysi) - chiqqan kuni shu payt
+    eski_at = (old or {}).get("at") if k in _data["elon"] else None
+    _data["eps"][k] = dict(it, by=how, at=eski_at or int(time.time()))
     return yangi
 
 
-def _elon_tugma(s, e):
+def kutayotgan():
+    """Hali odamlarga xabar berilmagan qismlar: {til: [(fasl, qism), ...]}."""
+    out = {}
+    for k in _data["eps"]:
+        p = parse_key(k)
+        if p and k not in _data["elon"]:
+            out.setdefault(p[2], []).append((p[0], p[1]))
+    return {t: sorted(out[t]) for t in LANGS if t in out}
+
+
+def _kutish_matni(kut):
+    return "; ".join("%s: %s" % (t, ", ".join("%d-fasl %d-qism" % x for x in q)) for t, q in kut.items())
+
+
+def _elon_tugma():
+    """Xabar berilmagan qism bo'lsa tugma, bo'lmasa None (sinov rejimida ham None)."""
+    if not _data.get("ochiq") or not kutayotgan():
+        return None
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
-        text="📣 Hammaga xabar berish", callback_data="srl_elon:%d:%d" % (s, e))]])
+        text="📣 Hammaga xabar berish", callback_data="srl_elon:")]])
 
 
 async def on_serial_command(message: types.Message):
@@ -238,8 +266,11 @@ async def on_serial_command(message: types.Message):
         if len(bolak) > 1 and bolak[1].lower() in ("ochiq", "sinov"):
             _data["ochiq"] = bolak[1].lower() == "ochiq"
             _save()
+        tugma, kut = _elon_tugma(), kutayotgan()
         await message.answer(table_text() + "\n\nMavzu qo'shish: guruhdagi serial mavzusida /serial uz "
-                             "(yoki ru, en).\nRejim: /serial ochiq  |  /serial sinov")
+                             "(yoki ru, en).\nRejim: /serial ochiq  |  /serial sinov" +
+                             ("\n\nHali xabar berilmagan: " + _kutish_matni(kut) if tugma else ""),
+                             reply_markup=tugma)
         return
     if message.chat.type != "supergroup":
         return
@@ -312,9 +343,9 @@ async def on_group_video(message: types.Message):
         se[0], se[1], lang, "bog'landi" if yangi else "yangilandi", it["mid"])
     if not _data.get("ochiq"):
         await _tell(matn + "\nRejim: sinov — ilovada faqat adminlar ko'radi. Ochish: /serial ochiq")
-    elif yangi and ("s%de%d" % se) not in _data["elon"]:
-        await _tell(matn + "\nIlovada ko'rinadi. Odamlarga xabar berish uchun tugmani bosing "
-                    "(boshqa tillarni ham tashlab bo'lgach).", _elon_tugma(*se))
+    elif key(se[0], se[1], lang) not in _data["elon"]:
+        await _tell(matn + "\nIlovada ko'rinadi. Hamma qism va tillarni tashlab bo'lgach tugmani bosing - "
+                    "bitta xabarda aytiladi.\nHali xabar berilmagan: " + _kutish_matni(kutayotgan()), _elon_tugma())
     else:
         await _tell(matn)
 
@@ -362,32 +393,45 @@ async def api_cover(request):
 
 # --- YANGI QISM E'LONI (boyo'g'li pochtasi + bot) ---
 
+SOAT_BOSH, SOAT_OXIR = 10, 21      # xabar faqat shu oraliqda ketadi (Toshkent)
 ELON = {
-    "uz": ("Yangi qism chiqdi: %d-fasl, %d-qism", "Garri Potter seriali — kutubxonada sizni kutmoqda."),
-    "ru": ("Вышла новая серия: сезон %d, серия %d", "Сериал «Гарри Поттер» — ждёт вас в библиотеке."),
-    "en": ("New episode is out: Season %d, Episode %d", "The Harry Potter series is waiting in the library."),
+    "uz": {"bir": "Yangi qism chiqdi: %d-fasl, %d-qism", "kop": "Yangi qismlar chiqdi: %d-fasl, %s-qismlar", "va": " va ",
+           "matn": "Garri Potter seriali — kutubxonada sizni kutmoqda."},
+    "ru": {"bir": "Вышла новая серия: сезон %d, серия %d", "kop": "Вышли новые серии: сезон %d, серии %s", "va": " и ",
+           "matn": "Сериал «Гарри Поттер» — ждёт вас в библиотеке."},
+    "en": {"bir": "New episode is out: Season %d, Episode %d", "kop": "New episodes are out: Season %d, Episodes %s", "va": " and ",
+           "matn": "The Harry Potter series is waiting in the library."},
 }
+
+
+def elon_matni(lang, qismlar):
+    """(sarlavha, matn): bitta yoki bir nechta qism haqida bitta xabar."""
+    m, fasl = ELON[lang], qismlar[-1][0]
+    n = [str(e) for s, e in qismlar if s == fasl]           # fasllar aralash bo'lsa - eng yangisi
+    if len(n) == 1:
+        return m["bir"] % (fasl, int(n[0])), m["matn"]
+    return m["kop"] % (fasl, ", ".join(n[:-1]) + m["va"] + n[-1]), m["matn"]
+
+
+def _soat():
+    return time.gmtime(time.time() + 5 * 3600).tm_hour      # Toshkent
 
 
 async def on_elon(call: types.CallbackQuery):
     if not _is_admin_id(call.from_user.id):
         await call.answer()
         return
-    try:
-        _, s, e = call.data.split(":")
-        s, e = int(s), int(e)
-    except ValueError:
-        await call.answer()
+    if not _data.get("ochiq"):
+        await call.answer("Rejim sinov — xabar yuborilmadi. Avval /serial ochiq", show_alert=True)
         return
-    belgi = "s%de%d" % (s, e)
-    tillar = [lang for lang in LANGS if key(s, e, lang) in _data["eps"]]
-    if not _data.get("ochiq") or not tillar:
-        await call.answer("Rejim sinov yoki qism yo'q — xabar yuborilmadi.", show_alert=True)
+    kut = kutayotgan()
+    if not kut:
+        await call.answer("Hamma qismlar haqida allaqachon xabar berilgan.", show_alert=True)
         return
-    if belgi in _data["elon"]:
-        await call.answer("Bu qism haqida allaqachon xabar berilgan.", show_alert=True)
+    if not SOAT_BOSH <= _soat() < SOAT_OXIR:
+        await call.answer("Hozir kech. Xabar 10:00 dan 21:00 gacha yuboriladi — tugmani o'shanda bosing.", show_alert=True)
         return
-    _data["elon"].append(belgi)
+    _data["elon"] += [key(s, e, t) for t, q in kut.items() for s, e in q]
     _save()
     await call.answer("Xabar yuborilmoqda…")
     try:
@@ -396,9 +440,10 @@ async def on_elon(call: types.CallbackQuery):
         pass
     elon = _cfg.get("elon")
     if elon:
-        # Faqat qismi bor tildagi odamlarga: o'z tilida yo'q qism haqida xabar chalg'itadi
-        asyncio.create_task(elon({lang: (ELON[lang][0] % (s, e), ELON[lang][1]) for lang in tillar}))
-    await _tell("📣 %d-fasl %d-qism haqida xabar ketmoqda (%s)." % (s, e, ", ".join(tillar)))
+        # Faqat qismi bor tildagi odamlarga: o'z tilida yo'q qism haqida xabar chalg'itadi.
+        # Tugma serial sahifasini ochadi (hppochta: "serial").
+        asyncio.create_task(elon({t: elon_matni(t, q) for t, q in kut.items()}, tugma=("serial", "")))
+    await _tell("📣 Xabar ketmoqda — " + _kutish_matni(kut))
 
 
 # --- HTTP ---
@@ -536,7 +581,8 @@ async def api_send(request):
               reply_markup=keyboard(s, e, lang), protect_content=True)
     try:
         try:
-            sent = await _cfg["bot"].copy_message(caption=matn, **kw)
+            # _tg: e'londan keyin ko'p odam birdan bossa Telegram «sekinroq» deydi - kutib qayta yuboradi
+            sent = await hpmusic._tg(_cfg["bot"].copy_message, caption=matn, **kw)
         except TelegramBadRequest as err:
             if "not found" in str(err).lower():
                 raise

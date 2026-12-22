@@ -71,7 +71,7 @@ MATN = {
         "house": ("Saralovchi qalpoq hali qaror qilmadi", "Savollarni oxirigacha javob bering - fakultetingiz e'lon qilinadi."),
         "kick": "🦉 <b>Boyo'g'li pochtasi</b>",
         "again": "Xogvarts sizni unutgani yo'q.",
-        "open": "🦉 Xatni o'qish", "anketa": "🪄 Savollarga javob berish",
+        "open": "🦉 Xatni o'qish", "anketa": "🪄 Savollarga javob berish", "serial": "▶️ Tomosha qilish",
         "off": "🔕 Telegramda kerak emas",
         "offed": "Yaxshi, endi xatlar faqat ilova ichidagi 🦉 pochtada bo'ladi. U yerdan qayta yoqishingiz mumkin.",
         "dm": "<b>%s</b> sizga shaxsiy xabar yozdi:", "dmN": "<b>%s</b> sizga %d ta shaxsiy xabar yozdi. Oxirgisi:",
@@ -100,7 +100,7 @@ MATN = {
         "house": ("Шляпа ещё не приняла решение", "Ответьте на вопросы до конца - и факультет будет объявлен."),
         "kick": "🦉 <b>Совиная почта</b>",
         "again": "Хогвартс вас не забыл.",
-        "open": "🦉 Прочитать письмо", "anketa": "🪄 Ответить на вопросы",
+        "open": "🦉 Прочитать письмо", "anketa": "🪄 Ответить на вопросы", "serial": "▶️ Смотреть",
         "off": "🔕 Не нужно в Telegram",
         "offed": "Хорошо, теперь письма будут только в 🦉 почте внутри приложения. Там же можно включить снова.",
         "dm": "<b>%s</b> написал(а) вам личное сообщение:", "dmN": "<b>%s</b> написал(а) вам %d личных сообщений. Последнее:",
@@ -129,7 +129,7 @@ MATN = {
         "house": ("The Sorting Hat hasn't decided yet", "Answer the questions to the end and your house will be announced."),
         "kick": "🦉 <b>Owl Post</b>",
         "again": "Hogwarts hasn't forgotten you.",
-        "open": "🦉 Read the letter", "anketa": "🪄 Answer the questions",
+        "open": "🦉 Read the letter", "anketa": "🪄 Answer the questions", "serial": "▶️ Watch",
         "off": "🔕 Not in Telegram",
         "offed": "Fine - letters will now arrive only in the 🦉 post inside the app. You can turn this back on there.",
         "dm": "<b>%s</b> sent you a private message:", "dmN": "<b>%s</b> sent you %d private messages. The latest:",
@@ -388,7 +388,8 @@ async def _botga(bot, uid, pid, matn_ol, tugma=None, ovozsiz=False):
     # Bot xabarida "Telegramda kerak emas" tugmasi YO'Q (egasi, 2026-10-03): o'chirish faqat
     # ilovadagi pochta sozlamasidan. Eski xabarlardagi tugma ishlayveradi (owl_off).
     # «anketa» tugmasi pochtani emas, to'g'ridan-to'g'ri so'rovnomani ochadi (js/09-anketa.js ankSp)
-    yol = "&anketa=1" if kalit == "anketa" else "&owl=1"
+    # «serial» - serial sahifasini (js/07-kutubxona.js srPending)
+    yol = {"anketa": "&anketa=1", "serial": "&serial=1"}.get(kalit, "&owl=1")
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=t[kalit], web_app=WebAppInfo(
             url="%s?lang=%s%s%s" % (_cfg.get("webapp_url", ""), lang, yol, qosh)))]])
@@ -956,7 +957,7 @@ async def foks_xat(uid, d):
     return await asyncio.to_thread(_foks_yoz, uid, d)
 
 
-async def tilda_tarqat(matnlar, botga=True):
+async def tilda_tarqat(matnlar, botga=True, tugma=None):
     """{til: (sarlavha, matn)} - har tildagi odamlarga o'z tilida xat (va bot xabari).
     Ketma-ket yuboradi; boshqa tarqatma ketayotgan bo'lsa navbat kutadi. Serial e'loni uchun."""
     for til, (sarlavha, matn) in matnlar.items():
@@ -968,7 +969,7 @@ async def tilda_tarqat(matnlar, botga=True):
             continue
         tid, pidlar = await asyncio.to_thread(_tarqatma_yarat, sarlavha, matn, kimga, botga, False, uidlar)
         _tarqatma_band["id"] = tid
-        await _tarqat(_cfg["bot"], tid, pidlar, sarlavha, matn, botga)
+        await _tarqat(_cfg["bot"], tid, pidlar, sarlavha, matn, botga, tugma)
 
 
 async def saralanganlarga_tarqat(matnlar, botga=True):
