@@ -6,11 +6,14 @@
 - Kim boost berganini bot biladi (kanalda admin): `chat_boost` hodisasi va `getUserChatBoosts`.
 - Boost berganga «Chaqmoq» nishoni (hpnishon «boost», olinmaguncha ro'yxatda ko'rinmaydi: Premiumi yo'q
   odam uni ololmaydi). Galleon va ball BERILMAYDI. Boost tugasa nishon qoladi.
-- HAMMAGA = False - karta faqat adminga (sinov).
+- HAMMAGA = False - karta faqat adminga (Premiumi bo'lmasa ham, ko'rinishini bilish uchun) va sinovchilarga:
+  /data/boost.json {"sinov": ["username" yoki id]} - egasining Premiumli akkaunti; fayl o'zgarsa bot qayta yonmaydi.
 POST /api/boost {} -> {ok, on, done, yangi}: yangi - boost birinchi marta ko'rildi, ilova rahmat oynasini chiqaradi.
 """
 import asyncio
+import json
 import logging
+import os
 import time
 
 from aiogram import types
@@ -20,6 +23,7 @@ import hpanketa
 import hpcup
 
 HAMMAGA = False
+PATH = os.getenv("HP_BOOST_PATH", "/data/boost.json")
 QAYTA = 86400          # boosti bor odam Telegram'dan shuncha soniyada bir marta qayta tekshiriladi
 
 _cfg = {}
@@ -33,6 +37,15 @@ def _init():
         conn.commit()
     finally:
         conn.close()
+
+
+def sinovchi(user):
+    try:
+        with open(PATH, encoding="utf-8") as f:
+            r = {str(x).lstrip("@").lower() for x in (json.load(f) or {}).get("sinov") or ()}
+    except Exception:
+        return False
+    return str(user.get("id")) in r or str(user.get("username") or "").lower() in r - {""}
 
 
 def _hozir():
@@ -118,8 +131,9 @@ async def api_boost(request):
         return cors(web.json_response({"ok": False, "error": "bad_auth"}, status=403))
     uid = int(user["id"])
     admin = uid in _cfg.get("admin_ids", ())
-    if uid <= 0 or not user.get("is_premium") or not (HAMMAGA or admin) or \
-            (not admin and await asyncio.to_thread(hpanketa.yangi_odam, uid)):
+    sinov = admin or sinovchi(user)
+    if uid <= 0 or not (user.get("is_premium") or admin) or not (HAMMAGA or sinov) or \
+            (not sinov and await asyncio.to_thread(hpanketa.yangi_odam, uid)):
         return cors(web.json_response({"ok": True, "on": False}))
     bor = await asyncio.to_thread(_ol, uid)
     if not (bor and bor["soni"] > 0 and time.time() - bor["tekshirildi"] < QAYTA):

@@ -139,6 +139,20 @@ async def amain():
         hpfilms._data["map"].pop("hp1_ru", None)
     del sent[:]
 
+    # --- Bot qayta yonganda bosilgan tugma: kechikkan javob ishni to'xtatmaydi (2026-12-23) ---
+    from aiogram.methods import AnswerCallbackQuery, SendMessage
+    async def rad(matn, usul):
+        async def mr(b, m): raise main.TelegramBadRequest(method=m, message=matn)
+        try:
+            return await main.kechikkan_javob(mr, None, usul)
+        except main.TelegramBadRequest:
+            return "xato"
+    eskirgan = "Bad Request: query is too old and response timeout expired or query ID is invalid"
+    check("kechikkan tugma javobi yutiladi, boshqa xatolar yo'q", await rad(eskirgan, AnswerCallbackQuery(callback_query_id="1")) is True
+          and await rad("Bad Request: boshqa", AnswerCallbackQuery(callback_query_id="1")) == "xato"
+          and await rad(eskirgan, SendMessage(chat_id=1, text="x")) == "xato"
+          and main.kechikkan_javob in list(main.bot.session.middleware._middlewares))
+
     # --- Dublyaj: MY5 TV (asosiy) va ZO'R TV ---
     d = hpfilms.dub_of
     check("dublyaj nomdan", d(V(1, "Garri Potter 1 (ZO'R TV)(720p).mp4", 1)) == "zor" and d(V(1, "GP 1 Zor TV.mp4", 1)) == "zor"

@@ -124,6 +124,18 @@ DASH_TOKEN = os.getenv("DASH_TOKEN", "")
 bot = Bot(token=TOKEN)
 dp = Dispatcher()
 
+
+@bot.session.middleware()
+async def kechikkan_javob(make_request, bot_, method):
+    """Bot qayta yonayotganda bosilgan tugma keyin yetib keladi va Telegram uning "aylanasi"ni to'xtatishni rad etadi
+    ("query is too old"). Ilgari shu xato butun ishni to'xtatardi: odam sifatni bosgan, film bormagan (2026-12-23)."""
+    try:
+        return await make_request(bot_, method)
+    except TelegramBadRequest as e:
+        if type(method).__name__ == "AnswerCallbackQuery" and "query is too old" in str(e):
+            return True
+        raise
+
 # --- BAZA QULFI VA FAYL MANZILI ---
 USERS_FILE = "users_db.json"
 

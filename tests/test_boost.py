@@ -16,6 +16,7 @@ sys.path.insert(0, ROOT)
 TMP = tempfile.mkdtemp(prefix="hp-boost-")
 os.environ["HP_DB_PATH"] = os.path.join(TMP, "hp.db")
 os.environ["HP_QUESTIONS_DIR"] = os.path.join(ROOT, "questions")
+os.environ["HP_BOOST_PATH"] = os.path.join(TMP, "boost.json")
 os.environ["BOT_TOKEN"] = "123456:TEST-token"
 
 sheets = types.ModuleType("sheets")
@@ -54,8 +55,8 @@ class Req:
 async def _log(u, p): log.append((u["id"], p))
 
 
-async def ask(uid, premium=True):
-    r = await B.api_boost(Req({"id": uid, "is_premium": premium} if uid else None))
+async def ask(uid, premium=True, nom=None):
+    r = await B.api_boost(Req({"id": uid, "is_premium": premium, "username": nom} if uid else None))
     return json.loads(r.text)
 
 
@@ -74,6 +75,13 @@ async def main():
     check("imzosiz so'rov rad", (await ask(None))["ok"] is False)
     check("yopiq payt oddiy odamga karta yo'q", await ask(2) == {"ok": True, "on": False})
     check("adminga karta bor", await ask(1) == {"ok": True, "on": True, "done": False, "yangi": False})
+    check("Premiumsiz adminga ham ko'rinadi", (await ask(1, False))["on"] is True)
+    with open(B.PATH, "w") as f:
+        json.dump({"sinov": ["@Sinov_Nomi", 3]}, f)
+    check("sinovchi: nomi yoki id bilan, Premium bilan", (await ask(2, True, "sinov_nomi"))["on"] is True and (await ask(3))["on"] is True)
+    check("sinovchi emas yoki Premiumsiz - yo'q", (await ask(2, True, "boshqa"))["on"] is False and (await ask(2))["on"] is False
+          and (await ask(3, False))["on"] is False)
+    os.remove(B.PATH)
     B.HAMMAGA = True
     del chaqiruv[:]
     check("Premiumsizga karta yo'q, Telegram so'ralmaydi", await ask(2, False) == {"ok": True, "on": False} and not chaqiruv)
