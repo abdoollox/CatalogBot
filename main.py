@@ -351,19 +351,25 @@ def film_ready(movie_key, lang):
     return hpfilms.in_group(movie_key, lang)
 
 
-def webapp_url(lang):
-    """WebApp manzili tanlangan til bilan.
+_til_tanlandi = {}         # odam -> botda tilni ATAYLAB tanlagan vaqti (webapp_url "til" belgisi)
+
+
+def webapp_url(lang, uid=None):
+    """WebApp manzili tanlangan til bilan. Ilovada til allaqachon saqlangan bo'lsa manzildagi til e'tiborga OLINMAYDI:
+    boshqa tildagi film ostidagi tugma interfeysni o'sha tilga o'tkazib yuborardi (egasi, 2026-12-23).
+    Odam tilni botning o'zida almashtirgan bo'lsa (uid) - "til" belgisi qo'shiladi va ilova uni bir marta qabul qiladi.
 
     Busiz ilova o'z til ekranini qaytadan ko'rsatardi - foydalanuvchi
     tilni ikki marta tanlashiga to'g'ri kelardi.
     """
-    return "%s?lang=%s" % (WEBAPP_URL, lang if lang in catalog.LANGS else DEFAULT_LANG)
+    belgi = "&til=%d" % _til_tanlandi[uid] if uid in _til_tanlandi else ""
+    return "%s?lang=%s%s" % (WEBAPP_URL, lang if lang in catalog.LANGS else DEFAULT_LANG, belgi)
 
 
-def webapp_keyboard(lang=DEFAULT_LANG):
+def webapp_keyboard(lang=DEFAULT_LANG, uid=None):
     t = T(lang)
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=t["btn_open"], web_app=WebAppInfo(url=webapp_url(lang)),
+        [InlineKeyboardButton(text=t["btn_open"], web_app=WebAppInfo(url=webapp_url(lang, uid)),
                               icon_custom_emoji_id=emoji.icon("kolleksiya"))],
         # Til tugmasi SHART: aks holda noto'g'ri til tanlagan odam botda
         # uni o'zgartira olmay qolardi.
@@ -389,8 +395,8 @@ LOCALES = {
     }
 }
 
-def movie_delivery_keyboard(movie_key, lang="uz", vk_url=None):
-    """Film ostidagi tugmalar.
+def movie_delivery_keyboard(movie_key, lang="uz", vk_url=None, ui=None):
+    """Film ostidagi tugmalar. lang - FILM tili, ui - odamning interfeys tili (ilova shu tilda ochiladi).
 
     "Ulashish" endi `switch_inline_query` ishlatadi: Telegram chat tanlatadi
     va o'sha chatga film KARTASI tushadi. Ilgari bu oddiy `t.me/share/url`
@@ -417,7 +423,7 @@ def movie_delivery_keyboard(movie_key, lang="uz", vk_url=None):
 
     builder.row(InlineKeyboardButton(
         text=loc["collection_btn"],
-        web_app=WebAppInfo(url=webapp_url(lang)),
+        web_app=WebAppInfo(url=webapp_url(ui or lang)),
         icon_custom_emoji_id=emoji.icon("kolleksiya")))
 
     return builder.as_markup()
@@ -494,10 +500,10 @@ async def start_cmd(message: types.Message, command: CommandObject):
     
     lang = await user_lang(user_id)
 
-    # Chuqur havolada til allaqachon bor (`watch_hp1_uz`) - so'ramaymiz,
-    # aksincha o'shani eslab qolamiz.
+    # Chuqur havolada til allaqachon bor (`watch_hp1_uz`) - so'ramaymiz, aksincha o'shani eslab qolamiz.
+    # Tili bor odamga tegilmaydi: do'sti yuborgan ruscha film uning bot tilini o'zgartirmasin (egasi, 2026-12-23).
     _, havola_tili = film_va_til(payload)
-    if havola_tili:
+    if havola_tili and not lang:
         lang = havola_tili
         try:
             await hpcup.set_lang(user_id, lang)
@@ -557,6 +563,9 @@ async def lang_handler(callback: types.CallbackQuery):
         await hpcup.set_lang(user_id, tanlov)
     except Exception as e:
         logging.error("Tilni saqlashda xato: %s", e)
+    if len(_til_tanlandi) > 3000:
+        _til_tanlandi.clear()
+    _til_tanlandi[user_id] = int(time.time())
 
     # Til so'ragan xabar endi keraksiz
     try:
@@ -835,7 +844,7 @@ async def send_welcome(chat_id, lang=DEFAULT_LANG):
     ham chaqiriladi, u yerda javob beriladigan xabar yo'q.
     """
     await send_html(chat_id, T(lang)["catalog"],
-                    reply_markup=webapp_keyboard(lang))
+                    reply_markup=webapp_keyboard(lang, chat_id))
 
 
 @dp.callback_query(F.data == "check_sub")
@@ -927,7 +936,7 @@ def share_caption(movie_key, film, lang, sharer_id=None, q=None):
     return "\n".join(lines)
 
 
-async def send_film(chat_id, movie_key, lang, vk_url=None, q=None, dub=None):
+async def send_film(chat_id, movie_key, lang, vk_url=None, q=None, dub=None, ui=None):
     """Filmni yopiq kanaldan nusxalab yuboradi, ostida to'liq karta matni.
 
     Matndagi havola filmni olgan odamning o'z havolasi (Marvel botidagidek).
@@ -942,10 +951,15 @@ async def send_film(chat_id, movie_key, lang, vk_url=None, q=None, dub=None):
     manba = hpfilms.source(movie_key, lang, q, dub)
     if not manba:
         raise RuntimeError("film guruhda bog'lanmagan: %s_%s (message to copy not found)" % (movie_key, lang))
+    if ui not in catalog.LANGS:
+        try:
+            ui = await user_lang(chat_id)
+        except Exception:
+            ui = None
     kw = dict(chat_id=chat_id, from_chat_id=manba[0],
               message_id=manba[1],
               parse_mode="HTML",
-              reply_markup=movie_delivery_keyboard(movie_key, lang, vk_url),
+              reply_markup=movie_delivery_keyboard(movie_key, lang, vk_url, ui),
               protect_content=True)
     try:
         return await bot.copy_message(caption=matn, **kw)
@@ -2282,7 +2296,7 @@ async def api_send(request):
 
     vk_url = movie_data.get("vk_url") if lang == "uz" else None
     try:
-        sent = await send_film(tg_chat_id(user.id), movie_key, lang, vk_url, q, dub)
+        sent = await send_film(tg_chat_id(user.id), movie_key, lang, vk_url, q, dub, str(body.get("ui", "")))
     except Exception as e:
         # Eng ko'p uchraydigani: foydalanuvchi botni hech qachon ochmagan,
         # shuning uchun bot unga yoza olmaydi.

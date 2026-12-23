@@ -4,6 +4,7 @@ Ishga tushirish (CatalogBot papkasida):  python tests/run_all.py
 """
 import asyncio
 import os
+import re
 import sys
 import tempfile
 import types
@@ -100,6 +101,43 @@ async def amain():
         main.bot = eski
     check("HD so'ralsa 720p fayl, so'ralmasa Full HD", [x["message_id"] for x in sent] == [20, 10]
           and "HD" in sent[0]["caption"] and "Full HD" in sent[1]["caption"])
+
+    # --- Film tili interfeys tilini o'zgartirmaydi (egasi, 2026-12-23) ---
+    def ilova(kb):
+        return [b.web_app.url for r in kb.inline_keyboard for b in r if b.web_app][0]
+    eski, eski_ul, eski_obuna, eski_html, eski_til = main.bot, main.user_lang, main.is_subscribed, main.send_html, main.hpcup.set_lang
+    hpfilms._data["map"]["hp1_ru"] = {"mid": 30, "name": "x", "size": 10, "by": "nom"}
+    tillar, xatlar = {5: "uz"}, []
+    async def soxta_ul(u): return tillar.get(u)
+    async def soxta_obuna(u): return True
+    async def soxta_html(chat, matn, **kw): xatlar.append(kw.get("reply_markup"))
+    async def soxta_til(u, t): tillar[u] = t
+    main.bot, main.user_lang, main.is_subscribed, main.send_html, main.hpcup.set_lang = FakeBot(), soxta_ul, soxta_obuna, soxta_html, soxta_til
+    n = len(sent)
+    try:
+        await main.send_film(5, "hp1", "ru")
+        await main.send_film(5, "hp1", "ru", ui="en")
+        await main.send_film(6, "hp1", "ru")
+        check("ruscha film ostidagi ilova tugmasi - odamning o'z tilida", [ilova(x["reply_markup"]).split("lang=")[1] for x in sent[n:]] == ["uz", "en", "ru"])
+        async def hech(*a, **k): return None
+        eski_pay, eski_log, eski_taklif = main.handle_payload, main.log_user_action, main.notify_inviter
+        main.handle_payload = main.log_user_action = main.notify_inviter = hech
+        for uid in (5, 7):
+            m = types.SimpleNamespace(from_user=types.SimpleNamespace(id=uid, first_name="", username=None), delete=hech, answer=hech,
+                                      chat=types.SimpleNamespace(id=uid))
+            await main.start_cmd(m, types.SimpleNamespace(args="watch_hp1_ru"))
+        check("tili bor odamga ruscha film havolasi tilini o'zgartirmaydi, tilsizga - o'sha til", tillar[5] == "uz" and tillar[7] == "ru")
+        cb = types.SimpleNamespace(data="lang:en", from_user=types.SimpleNamespace(id=5, first_name="", username=None),
+                                   message=types.SimpleNamespace(delete=hech), answer=hech)
+        await main.lang_handler(cb)
+        check("botda til almashtirilsa - ilovaga belgi bilan boradi", tillar[5] == "en" and re.search(r"lang=en&til=\d+$", ilova(xatlar[-1])))
+        check("boshqalarda belgi yo'q", "til=" not in main.webapp_url("ru", 6) and "til=" not in main.webapp_url("ru"))
+        main.handle_payload, main.log_user_action, main.notify_inviter = eski_pay, eski_log, eski_taklif
+    finally:
+        main.bot, main.user_lang, main.is_subscribed, main.send_html, main.hpcup.set_lang = eski, eski_ul, eski_obuna, eski_html, eski_til
+        main._til_tanlandi.clear()
+        hpfilms._data["map"].pop("hp1_ru", None)
+    del sent[:]
 
     # --- Dublyaj: MY5 TV (asosiy) va ZO'R TV ---
     d = hpfilms.dub_of

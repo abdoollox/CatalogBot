@@ -574,10 +574,10 @@ def caption(s, e, lang, q=None):
     return "\n".join(lines)
 
 
-def keyboard(s, e, lang):
-    """Qism ostidagi tugmalar: barcha qismlar (ilovadagi serial sahifasi) va kolleksiya."""
+def keyboard(s, e, lang, ui=None):
+    """Qism ostidagi tugmalar: barcha qismlar (ilovadagi serial sahifasi) va kolleksiya. ui - odamning interfeys tili."""
     k = KARTA.get(lang) or KARTA["uz"]
-    url = _cfg["webapp_url"](lang) if _cfg.get("webapp_url") else None
+    url = _cfg["webapp_url"](ui if ui in LANGS else lang) if _cfg.get("webapp_url") else None
     if not url:
         return None
     return InlineKeyboardMarkup(inline_keyboard=[
@@ -657,7 +657,7 @@ async def api_send(request):
         return cors(web.json_response({"ok": False, "error": "not_subscribed"}))
     matn = caption(s, e, lang, str(body.get("q") or ""))
     kw = dict(chat_id=chat, from_chat_id=manba[0], message_id=manba[1], parse_mode="HTML",
-              reply_markup=keyboard(s, e, lang), protect_content=True)
+              reply_markup=keyboard(s, e, lang, str(body.get("ui") or "")), protect_content=True)
     try:
         try:
             # _tg: e'londan keyin ko'p odam birdan bossa Telegram «sekinroq» deydi - kutib qayta yuboradi
