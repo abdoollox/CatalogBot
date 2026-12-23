@@ -45,6 +45,8 @@ NISHONLAR = (
     ("kurs_5", "kurs"), ("kurs_6", "kurs"), ("kurs_7", "kurs"),
     # Donat (hpdonat, 2026-11-08): egasi paneldan beradi; olinmaganlarda qulflangan nishon bo'lib ko'rinadi (egasi)
     ("homiy", "homiy"),
+    # Kanalga boost (hpboost, 2026-12-23): olinmaguncha ko'rinmaydi - uni faqat Telegram Premium egasi ola oladi
+    ("boost", "homiy"),
 )
 KODLAR = tuple(k for k, _ in NISHONLAR)
 
@@ -86,6 +88,7 @@ def YASHIRIN():
             yash.add("homiy")
     except Exception:
         yash.add("homiy")
+    yash.add("boost")
     return yash
 
 
@@ -236,6 +239,8 @@ def hisob(conn, uid):
         # Professor shogirdi (2026-10-31): biror hafta fan bellashuvida eng ko'p ball olgan (hpcup.shogird jadvali)
         "shogird": (1 if _one(conn, "SELECT 1 FROM shogird WHERE user_id=? LIMIT 1", (uid,)) else 0, 1),
         "homiy": (1 if _one(conn, "SELECT 1 FROM homiy WHERE user_id=?", (uid,)) else 0, 1),
+        # Yozuvni hpboost qo'yadi; bu yerda faqat bor-yo'qligi
+        "boost": (1 if _one(conn, "SELECT 1 FROM nishon WHERE user_id=? AND code='boost'", (uid,)) else 0, 1),
         "kurs_5": (1 if _kurs_n(uid) >= 5 else 0, 1),
         "kurs_6": (1 if _kurs_n(uid) >= 6 else 0, 1),
         "kurs_7": (1 if _kurs_n(uid) >= 7 else 0, 1),

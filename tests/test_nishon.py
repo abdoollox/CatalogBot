@@ -157,7 +157,7 @@ async def amain():
         (season["id"], season["id"]))
     d = await ask(1, seen=True)
     check("o'quvchi, tayoqcha, ball, hafta, do'stlar, shaxmat, albom",
-          set(got(d)) == set(hpnishon.KODLAR) - {"kubok_golib", "top_3", "sandiq_1", "sandiq_7", "maxluq_1", "maxluq_katta", "maxluq_12",
+          set(got(d)) == set(hpnishon.KODLAR) - {"boost", "kubok_golib", "top_3", "sandiq_1", "sandiq_7", "maxluq_1", "maxluq_katta", "maxluq_12",
                                                 "issiq_1", "issiq_yetilgan", "issiq_hosil", "issiq_12", "kitob_1", "kitob_7",
                                                 "duel_golib", "rekord_top", "sardor", "shogird", "kurs_5", "kurs_6", "kurs_7", "homiy"})
 

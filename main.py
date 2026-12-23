@@ -55,6 +55,7 @@ import hpgoya
 import hphisobot
 import hpqollanma
 import hpdonat
+import hpboost
 import hpgoyaai
 import hpdokon
 import hptosh
@@ -2920,6 +2921,8 @@ async def main():
                                "xat": lambda uid, d: hppochta.foks_xat(uid, d)})
         hpdonat.register(dp, app, {"cors": _cors, "admin_ids": ADMIN_IDS, "xat": hppochta.odamga_xat,
                                    "dash_ok": lambda req: bool(DASH_TOKEN) and hmac.compare_digest(req.headers.get("X-Dash-Token", ""), DASH_TOKEN)})
+        hpboost.register(dp, app, {"bot": bot, "kanal": CHANNEL_ID, "verify_init_data": verify_init_data, "cors": _cors,
+                                   "log": _dars_log, "admin_ids": ADMIN_IDS})
         hpgoyaai.register(app, {"cors": _cors,
                                 "dash_ok": lambda req: bool(DASH_TOKEN) and hmac.compare_digest(req.headers.get("X-Dash-Token", ""), DASH_TOKEN)})
         hpqoriq.register(app, {"verify_init_data": verify_init_data, "cors": _cors, "log": _dars_log})
@@ -3020,7 +3023,7 @@ async def main():
             # ham xuddi shunday - sukut bo'yicha yuborilmaydi.
             allowed_updates=["message", "callback_query", "my_chat_member",
                              "chat_member", "inline_query",
-                             "chosen_inline_result"])
+                             "chosen_inline_result", "chat_boost", "removed_chat_boost"])
     except Exception as e:
         logging.error(f"BOT KRITIK XATOGA UCHRADI: {e}")
         raise e
