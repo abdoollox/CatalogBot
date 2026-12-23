@@ -254,12 +254,26 @@ def _item(mid, m, v):
 _SKIP = re.compile(r"\[\s*\d\s*\]|2160p|\b4k\b|ultra\s*hd|\buhd\b", re.I)
 
 
+# Teatr nusxasidan boshqa versiyalar (egasi, 2026-12-23): uzaytirilgan / rejissyor nusxasi va IMAX.
+# Ular teatr nusxasining O'RNINI EGALLAMASIN - bot yubormaydi, faqat paneldagi "Arxiv"da ko'rinadi.
+_V_IMAX = re.compile(r"\bimax\b|open\s*matte", re.I)
+_V_EXT = re.compile(r"\bextended\b|uzaytirilgan|расширенн|реж[иі]сс[её]рск|director'?s?\s*cut|rejiss[yi]or", re.I)
+
+
+def versiya_of(it):
+    """"imax" | "ext" | None (oddiy teatr nusxasi) - nomidan yoki izohidan."""
+    text = ("%s\n%s" % (it.get("name") or "", it.get("cap") or "")).replace("_", " ").replace(".", " ").replace("’", "'")
+    if _V_IMAX.search(text):
+        return "imax"
+    return "ext" if _V_EXT.search(text) else None
+
+
 def _skip(it):
     """Hozircha ishlatilmaydigan video: 4K va qismlarga bo'lingan ("[1]", "[2]") nusxalar.
     Bot filmni BITTA fayl bilan yuboradi (1080p). Ingliz mavzusida 4K nusxalar ikki
     qismda turibdi - ular bog'lansa odam filmning yarmini olardi (2026-09-30).
     Kelajakdagi "sifat tanlash" uchun ular seen da saqlanib turadi."""
-    return bool(_SKIP.search("%s\n%s" % (it["name"], it["cap"])))
+    return bool(_SKIP.search("%s\n%s" % (it["name"], it["cap"]))) or versiya_of(it) is not None
 
 
 def _guess(it, topic_lang):
@@ -552,7 +566,7 @@ async def on_group_video(message: types.Message):
     _data["seen"][str(it["mid"])] = it
     if _skip(it):
         _save()
-        await _tell("🎬 4K / qismli video saqlandi, lekin hozircha ishlatilmaydi: %d-xabar (%s)"
+        await _tell("🎬 4K, qismli yoki boshqa versiyadagi video saqlandi — botda hozircha ishlatilmaydi, paneldagi «Arxiv»da ko'rinadi: %d-xabar (%s)"
                     % (it["mid"], it["name"]))
         return
     if film and topic_lang and _place(it, film, topic_lang, "nom"):

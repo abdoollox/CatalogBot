@@ -57,6 +57,7 @@ import hpqollanma
 import hpdonat
 import hpboost
 import hpgoyaai
+import hparxiv
 import hpdokon
 import hptosh
 import hpmjang
@@ -2937,6 +2938,8 @@ async def main():
                                    "log": _dars_log, "admin_ids": ADMIN_IDS})
         hpgoyaai.register(app, {"cors": _cors,
                                 "dash_ok": lambda req: bool(DASH_TOKEN) and hmac.compare_digest(req.headers.get("X-Dash-Token", ""), DASH_TOKEN)})
+        hparxiv.register(app, {"cors": _cors,
+                               "dash_ok": lambda req: bool(DASH_TOKEN) and hmac.compare_digest(req.headers.get("X-Dash-Token", ""), DASH_TOKEN)})
         hpqoriq.register(app, {"verify_init_data": verify_init_data, "cors": _cors, "log": _dars_log})
         hpmjang.register(app, {"verify_init_data": verify_init_data, "cors": _cors, "log": _dars_log, "xat": hppochta.odamga_xat,
                                "elon": hppochta.saralanganlarga_tarqat, "admin_ids": ADMIN_IDS})
