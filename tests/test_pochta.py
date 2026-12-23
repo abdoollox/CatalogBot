@@ -180,6 +180,35 @@ async def amain():
     check("to'ldirildi belgisi", hppochta._toldirilganmi())
 
 
+async def test_rasmli():
+    """Serial e'loni rasm bilan: birinchi yuborishdan keyin Telegram kaliti, rasm o'tmasa - matnning o'zi."""
+    from aiogram.exceptions import TelegramBadRequest
+    ketdi = []
+    class B:
+        rad = None
+        async def send_photo(self, uid, photo, **kw):
+            if self.rad: raise TelegramBadRequest(method=None, message=self.rad)
+            ketdi.append(("rasm", photo, kw["caption"]))
+            return types.SimpleNamespace(photo=[types.SimpleNamespace(file_id="kichik"), types.SimpleNamespace(file_id="KATTA")])
+        async def send_message(self, uid, text, **kw): ketdi.append(("matn", None, text))
+    eski = hppochta._bot_yoqmi
+    hppochta._bot_yoqmi = lambda uid: True
+    try:
+        b, r = B(), {"r": "https://x.test/a.jpg"}
+        a1 = await hppochta._botga(b, 1, 0, lambda l: "salom", ("serial", ""), rasm=r)
+        a2 = await hppochta._botga(b, 2, 0, lambda l: "salom", ("serial", ""), rasm=r)
+        check("rasm bilan, ikkinchisi Telegram kaliti orqali", [x[:2] for x in ketdi] == [("rasm", "https://x.test/a.jpg"), ("rasm", "KATTA")]
+              and a1 == a2 == "yuborildi")
+        b.rad = "Bad Request: wrong file identifier"
+        check("rasm o'tmasa matn ketadi", await hppochta._botga(b, 3, 0, lambda l: "salom", rasm=r) == "yuborildi" and ketdi[-1][0] == "matn")
+        n = len(ketdi)
+        b.rad = "Bad Request: chat not found"
+        check("odam topilmasa qayta urinilmaydi", await hppochta._botga(b, 4, 0, lambda l: "salom", rasm=r) == "xato" and len(ketdi) == n)
+        check("rasmsiz xabar avvalgidek", await hppochta._botga(b, 5, 0, lambda l: "salom") == "yuborildi" and ketdi[-1][0] == "matn")
+    finally:
+        hppochta._bot_yoqmi = eski
+
+
 async def test_tarqatma():
     """Qo'lda xat: kimga hisobi, sinov (o'zimga), fakultetga, tarix."""
     bot = FakeBot(blocked={202})
@@ -363,6 +392,7 @@ YOL_BARI = list(hppochta.YOL)
 
 if __name__ == "__main__":
     asyncio.run(amain())
+    asyncio.run(test_rasmli())
     asyncio.run(test_tarqatma())
     asyncio.run(test_shaxsiy())
     asyncio.run(test_kubok())

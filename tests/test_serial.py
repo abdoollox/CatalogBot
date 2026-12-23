@@ -82,8 +82,10 @@ async def main():
     bot = FakeBot()
     elonlar = []
     tugmalar = []
-    async def elon(matnlar, tugma=None):
+    rasmlari = []
+    async def elon(matnlar, tugma=None, rasmlar=None):
         elonlar.append(matnlar)
+        rasmlari.append(rasmlar)
         tugmalar.append(tugma)
     hpserial._soat = lambda: 14
     async def sub(chat):
@@ -127,7 +129,35 @@ async def main():
     kb = bot.copied[-1]["reply_markup"].inline_keyboard
     check("tugmalar: barcha qismlar, ulashish va kolleksiya", len(kb) == 2 and kb[0][0].web_app.url.endswith("&serial=1")
           and kb[0][0].text == "Barcha qismlar" and kb[0][1].switch_inline_query == "sr_s1e2_uz")
+    # Muqova bilan (egasi, 2026-12-23): guruhga VIDEO bo'lib tashlangan bo'lsa file_id bor
+    R = "https://x.test/img/serial/s1e2_uz.jpg?v=%d" % hpserial.RASM_V
+    check("rasm manzili", hpserial.rasm_url(1, 2, "uz") == R and hpserial.rasm_url(1, 9, "uz") is None and hpserial.rasm_url(2, 1, "uz") is None)
+    vid = []
+    class MBot:
+        xato = None
+        async def __call__(self, usul):
+            vid.append(usul)
+            if self.xato: raise self.xato
+            return types.SimpleNamespace(message_id=900)
+        async def copy_message(self, **kw): return await bot.copy_message(**kw)
+        async def send_message(self, *a, **kw): return await bot.send_message(*a, **kw)
+    mb, n = MBot(), len(bot.copied)
+    hpserial._cfg["bot"] = mb
+    mv = Msg(62, 7, cap="1-fasl 2-qism"); mv.video.file_id = "FID62"
+    await hpserial.on_group_video(mv)
+    hpserial._oxirgi.clear()
+    r = await hpserial.api_send(Req({"s": 1, "e": 2, "lang": "uz"}, init="5"))
+    d = vid[-1].model_dump(exclude_none=True) if vid else {}
+    check("muqova bilan video, himoyalangan, nusxa olinmaydi", json.loads(r.body) == {"ok": True, "message_id": 900} and d.get("video") == "FID62"
+          and d.get("cover") == R and d.get("protect_content") is True and "1-fasl, 2-qism" in d.get("caption", "") and len(bot.copied) == n)
+    mb.xato = hpserial.TelegramBadRequest(method=None, message="Bad Request: wrong cover")
+    hpserial._oxirgi.clear()
+    r = await hpserial.api_send(Req({"s": 1, "e": 2, "lang": "uz"}, init="5"))
+    check("muqova o'tmasa - oddiy nusxa", json.loads(r.body)["ok"] and len(bot.copied) == n + 1 and bot.copied[-1]["message_id"] == 62)
+    hpserial._cfg["bot"] = bot
+    hpserial._data["eps"]["s1e2_uz"].pop("fid"), [x.pop("fid", None) for x in hpserial._data["eps"]["s1e2_uz"]["v"].values()]
     kr = hpserial.inline_result("sr_s1e2_uz", 5)
+    check("ulashish kartasida rasm", kr.input_message_content.link_preview_options.url == R and kr.thumbnail_url == R)
     check("ulashish kartasi", kr is not None and kr.id == "sr_s1e2_uz" and "1-fasl, 2-qism" in kr.title
           and "startapp=serial" in kr.reply_markup.inline_keyboard[0][0].url)
     check("yo'q qism yoki boshqa so'rov - karta yo'q", hpserial.inline_result("sr_s1e9_uz", 5) is None
@@ -159,6 +189,8 @@ async def main():
     check("kutayotgan hamma qism bitta xabarda", len(elonlar) == 1 and sorted(elonlar[0]) == ["ru", "uz"]
           and "1 va 2-qismlar" in elonlar[0]["uz"][0] and "серия 2" in elonlar[0]["ru"][0], )
     check("tugma serial sahifasini ochadi", tugmalar[-1] == ("serial", ""))
+    check("e'londa rasm - shu tildagi birinchi yangi qismniki", rasmlari[-1] and all(v is None or ("_%s.jpg" % t) in v for t, v in rasmlari[-1].items())
+          and any(rasmlari[-1].values()))
     await hpserial.on_elon(Call(42, "srl_elon:1:2"))
     await asyncio.sleep(0)
     check("bir qism ikki marta e'lon qilinmaydi", len(elonlar) == 1)

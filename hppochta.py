@@ -376,9 +376,10 @@ def bot_matni(lang, keyingi, n):
     return bosh + "<b>" + sarlavha + "</b>\n" + matn
 
 
-async def _botga(bot, uid, pid, matn_ol, tugma=None, ovozsiz=False):
+async def _botga(bot, uid, pid, matn_ol, tugma=None, ovozsiz=False, rasm=None):
     """Bot xabari (o'chirmagan bo'lsa). matn_ol(lang) -> HTML matn. Holatni qaytaradi.
-    tugma: (kalit, havola qo'shimchasi) - masalan ("reply", "&dm=5")."""
+    tugma: (kalit, havola qo'shimchasi) - masalan ("reply", "&dm=5").
+    rasm: {"r": manzil} - matn tepasida rasm; birinchi yuborishdan keyin Telegram kaliti eslab qolinadi. O'tmasa - rasmsiz."""
     if not await asyncio.to_thread(_bot_yoqmi, uid):
         await asyncio.to_thread(_bot_holat, pid, "ochirilgan")
         return "ochirilgan"
@@ -396,8 +397,21 @@ async def _botga(bot, uid, pid, matn_ol, tugma=None, ovozsiz=False):
     holat = "xato"
     for urinish in range(2):
         try:
-            await bot.send_message(uid, matn_ol(lang), parse_mode="HTML", reply_markup=kb,
-                                   disable_notification=ovozsiz)
+            ketdi = False
+            if rasm and rasm.get("r"):
+                try:
+                    x = await bot.send_photo(uid, rasm["r"], caption=matn_ol(lang), parse_mode="HTML", reply_markup=kb,
+                                             disable_notification=ovozsiz)
+                    ketdi = True
+                    if getattr(x, "photo", None):
+                        rasm["r"] = x.photo[-1].file_id
+                except TelegramBadRequest as e:
+                    if "chat not found" in str(e).lower() or "deactivated" in str(e).lower():
+                        raise
+                    logging.warning("Pochta rasmi o'tmadi, rasmsiz yuboriladi: %s", e)
+            if not ketdi:
+                await bot.send_message(uid, matn_ol(lang), parse_mode="HTML", reply_markup=kb,
+                                       disable_notification=ovozsiz)
             holat = "yuborildi"
             break
         except TelegramRetryAfter as e:          # Telegram "sekinroq" desa - kutib, bir marta qayta
@@ -911,11 +925,12 @@ def xabar_matni(sarlavha, matn, lang):
             ("\n" + _esc(matn) if matn else ""))
 
 
-async def _tarqat(bot, tid, pidlar, sarlavha, matn, botga, tugma=None):
+async def _tarqat(bot, tid, pidlar, sarlavha, matn, botga, tugma=None, rasm=None):
+    rasm = {"r": rasm} if rasm else None
     try:
         if botga:
             for i, (pid, uid) in enumerate(pidlar):
-                await _botga(bot, uid, pid, lambda lang: xabar_matni(sarlavha, matn, lang), tugma)
+                await _botga(bot, uid, pid, lambda lang: xabar_matni(sarlavha, matn, lang), tugma, rasm=rasm)
                 if i % 25 == 24:
                     await asyncio.to_thread(_tarqatma_sana, tid)
                 await asyncio.sleep(0.05)     # Telegram chegarasi: soniyasiga ~20 ta
@@ -957,7 +972,7 @@ async def foks_xat(uid, d):
     return await asyncio.to_thread(_foks_yoz, uid, d)
 
 
-async def tilda_tarqat(matnlar, botga=True, tugma=None):
+async def tilda_tarqat(matnlar, botga=True, tugma=None, rasmlar=None):
     """{til: (sarlavha, matn)} - har tildagi odamlarga o'z tilida xat (va bot xabari).
     Ketma-ket yuboradi; boshqa tarqatma ketayotgan bo'lsa navbat kutadi. Serial e'loni uchun."""
     for til, (sarlavha, matn) in matnlar.items():
@@ -969,7 +984,7 @@ async def tilda_tarqat(matnlar, botga=True, tugma=None):
             continue
         tid, pidlar = await asyncio.to_thread(_tarqatma_yarat, sarlavha, matn, kimga, botga, False, uidlar)
         _tarqatma_band["id"] = tid
-        await _tarqat(_cfg["bot"], tid, pidlar, sarlavha, matn, botga, tugma)
+        await _tarqat(_cfg["bot"], tid, pidlar, sarlavha, matn, botga, tugma, (rasmlar or {}).get(til))
 
 
 async def saralanganlarga_tarqat(matnlar, botga=True):

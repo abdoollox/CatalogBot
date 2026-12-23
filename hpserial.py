@@ -48,7 +48,8 @@ import time
 from aiohttp import web
 from aiogram import F, types
 from aiogram.filters import Command
-from aiogram.exceptions import TelegramBadRequest
+from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
+from aiogram.methods import SendVideo
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 
 import emoji
@@ -131,6 +132,7 @@ def ep_of(text):
     return None
 
 
+RASM_SONI, RASM_V = 8, 1
 _KEY = re.compile(r"^s(\d{1,2})e(\d{1,3})_(uz|ru|en)$")
 
 
@@ -149,6 +151,21 @@ def source(s, e, lang, q=None):
     if it and _data.get("group"):
         return _data["group"], int(((it.get("v") or {}).get(q) or it)["mid"])
     return None
+
+
+def rasm_url(s, e, lang):
+    """Qismning nomi yozilgan rasmi (1280x720, ilova saytida img/serial/s1e1_uz.jpg; tools/serialgen.py): Telegram'dagi
+    video muqovasi va xabar rasmi (egasi, 2026-12-23). Rasm yangilansa RASM_V ni oshiring - Telegram eskisini eslab qoladi."""
+    asos = (_cfg["webapp_url"](lang) if _cfg.get("webapp_url") else "").split("?")[0]
+    if s != 1 or not 1 <= e <= RASM_SONI or lang not in LANGS or not asos.startswith("https://"):
+        return None
+    return "%s/img/serial/s1e%d_%s.jpg?v=%d" % (asos.rstrip("/"), e, lang, RASM_V)
+
+
+def _video_fid(s, e, lang, q=None):
+    """Guruhga VIDEO bo'lib tashlangan faylning Telegram kaliti (hujjat bo'lib tashlanganida yo'q)."""
+    it = _data["eps"].get(key(s, e, lang)) or {}
+    return ((it.get("v") or {}).get(q) or it).get("fid")
 
 
 # --- ILOVADAGI PLEYER UCHUN (hppleyer) ---
@@ -406,6 +423,8 @@ async def on_group_video(message: types.Message):
         return
     it = hpfilms._item(message.message_id, message, v)
     it["h"] = int(getattr(v, "height", 0) or 0)       # sifat yozuvi uchun
+    if message.video and getattr(v, "file_id", None):
+        it["fid"] = v.file_id                         # muqova bilan yuborish uchun (_video_fid)
     lang = _data["topics"].get(hpfilms._topic_of(message))
     se = ep_of("%s\n%s" % (it["name"], it["cap"]))
     if not se or not lang:
@@ -520,7 +539,8 @@ async def on_elon(call: types.CallbackQuery):
     if elon:
         # Faqat qismi bor tildagi odamlarga: o'z tilida yo'q qism haqida xabar chalg'itadi.
         # Tugma serial sahifasini ochadi (hppochta: "serial").
-        asyncio.create_task(elon({t: elon_matni(t, q) for t, q in kut.items()}, tugma=("serial", "")))
+        asyncio.create_task(elon({t: elon_matni(t, q) for t, q in kut.items()}, tugma=("serial", ""),
+                                 rasmlar={t: rasm_url(q[0][0], q[0][1], t) for t, q in kut.items()}))
     await _tell("📣 Xabar ketmoqda — " + _kutish_matni(kut))
 
 
@@ -600,14 +620,16 @@ def inline_result(raw, uid):
     if not _data.get("ochiq") and not _is_admin_id(uid):
         return None
     s, e, lang = p
-    k = KARTA[lang]
+    k, rasm = KARTA[lang], rasm_url(s, e, lang)
     return types.InlineQueryResultArticle(
         id="sr_" + key(s, e, lang),
         title=k["nom"] % (s, e),
         description="%s · %s" % (k["ost"], k["tilnom"]),
         input_message_content=types.InputTextMessageContent(
             message_text=caption(s, e, lang), parse_mode="HTML",
-            link_preview_options=types.LinkPreviewOptions(is_disabled=True)),
+            link_preview_options=types.LinkPreviewOptions(is_disabled=False, url=rasm, prefer_large_media=True, show_above_text=True)
+            if rasm else types.LinkPreviewOptions(is_disabled=True)),
+        thumbnail_url=rasm,
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
             text=k["korish"], url=APP_LINK)]]),
     )
@@ -658,16 +680,30 @@ async def api_send(request):
     matn = caption(s, e, lang, str(body.get("q") or ""))
     kw = dict(chat_id=chat, from_chat_id=manba[0], message_id=manba[1], parse_mode="HTML",
               reply_markup=keyboard(s, e, lang, str(body.get("ui") or "")), protect_content=True)
-    try:
+    sent = None
+    fid, muqova = _video_fid(s, e, lang, str(body.get("q") or "")), rasm_url(s, e, lang)
+    if fid and muqova:
+        # Nusxa emas, video sifatida: shunda chatda qismning chiroyli muqovasi chiqadi. O'tmasa - pastdagi oddiy nusxa.
+        # `cover` aiogram 3.4 da yo'q, lekin u noma'lum maydonni o'zgartirmay yuboradi.
         try:
-            # _tg: e'londan keyin ko'p odam birdan bossa Telegram «sekinroq» deydi - kutib qayta yuboradi
-            sent = await hpmusic._tg(_cfg["bot"].copy_message, caption=matn, **kw)
-        except TelegramBadRequest as err:
-            if "not found" in str(err).lower():
-                raise
-            # Custom emoji rad etilsa - oddiy belgilar bilan: qism yetkazish shu sababdan to'xtamasin
-            logging.warning("Serial custom emoji bilan yuborilmadi (%s): %s", chat, err)
-            sent = await _cfg["bot"].copy_message(caption=emoji.strip_tags(matn), **kw)
+            sent = await hpmusic._tg(_cfg["bot"], SendVideo(chat_id=chat, video=fid, cover=muqova, caption=matn, parse_mode="HTML",
+                                                           reply_markup=kw["reply_markup"], protect_content=True,
+                                                           supports_streaming=True))
+        except TelegramForbiddenError:
+            return cors(web.json_response({"ok": False, "error": "send_failed"}))
+        except Exception as err:
+            logging.warning("Serial muqova bilan yuborilmadi (%s): %s", key(s, e, lang), err)
+    try:
+        if not sent:
+            try:
+                # _tg: e'londan keyin ko'p odam birdan bossa Telegram «sekinroq» deydi - kutib qayta yuboradi
+                sent = await hpmusic._tg(_cfg["bot"].copy_message, caption=matn, **kw)
+            except TelegramBadRequest as err:
+                if "not found" in str(err).lower():
+                    raise
+                # Custom emoji rad etilsa - oddiy belgilar bilan: qism yetkazish shu sababdan to'xtamasin
+                logging.warning("Serial custom emoji bilan yuborilmadi (%s): %s", chat, err)
+                sent = await _cfg["bot"].copy_message(caption=emoji.strip_tags(matn), **kw)
     except Exception as err:
         logging.error("Serial qismi yuborilmadi (%s): %s", key(s, e, lang), err)
         if "not found" in str(err).lower():
