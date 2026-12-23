@@ -45,6 +45,7 @@ from aiogram import types
 from aiogram.filters import Command
 
 import hpfilms
+import hpserial          # serial qismlari ham shu pleyerda (egasi, 2026-12-23)
 
 STORE = "/data/pleyer.json"
 STAT = "/data/pleyer_stat.json"
@@ -209,6 +210,9 @@ def check_key(key, now=None):
 _NUSXA = re.compile(r"^([a-z]+\d+)_(uz|ru|en)(?:~([a-z0-9]+))?(?:@([a-z]+))?$")
 
 
+_QISM = re.compile(r"^s\d{1,2}e\d{1,3}(?:_|$)")          # serial qismi
+
+
 def _mime(name):
     n = (name or "").lower()
     if n.endswith(".mkv"):
@@ -219,10 +223,15 @@ def _mime(name):
 
 
 def nusxa(vkey):
-    """Jadvaldagi bitta nusxa: {mid, size, mime} yoki None."""
-    if not _NUSXA.match(vkey or "") or not hpfilms._data.get("group"):
+    """Jadvaldagi bitta nusxa: {mid, size, mime} yoki None. Serial qismi: "s1e1_en@hd"."""
+    if not hpfilms._data.get("group"):
         return None
-    it = hpfilms._data["map"].get(vkey)
+    if _QISM.match(vkey or ""):
+        it = hpserial.nusxa(vkey)
+    elif _NUSXA.match(vkey or ""):
+        it = hpfilms._data["map"].get(vkey)
+    else:
+        return None
     if not it or not it.get("mid"):
         return None
     return {"mid": int(it["mid"]), "size": int(it.get("size") or 0), "mime": _mime(it.get("name")),
@@ -233,7 +242,7 @@ def versions(film):
     """Filmning hamma nusxalari - pleyerdagi tugmalar uchun."""
     out = []
     for lang in hpfilms.LANGS:
-        for dub in (hpfilms.DUBS if lang == "uz" else (None,)):
+        for dub in (hpfilms.DUBS if lang == "uz" and not _QISM.match(film) else (None,)):
             for q in hpfilms.QUALITIES:
                 k = hpfilms._mkey(film, lang, q, dub)
                 it = nusxa(k)
@@ -453,7 +462,7 @@ async def _kesh_hammasi():
     """Hamma nusxalar navbat bilan, bittadan (server interneti kichik). Tayyorlari o'tkaziladi."""
     import catalog
     soni = 0
-    for film in catalog.FILMS:
+    for film in hpserial.qismlar() + list(catalog.FILMS):
         for v in versions(film):
             it = nusxa(v["v"])
             if not it or not it["size"]:
@@ -466,6 +475,42 @@ async def _kesh_hammasi():
                 logging.warning("Pleyer: %s boshi saqlanmadi: %s: %s", v["v"], type(e).__name__, e)
     if soni:
         logging.info("Pleyer: %d ta nusxaning boshi va mundarijasi saqlandi", soni)
+
+
+def _ovozlar(yol):
+    """Mundarijadagi hamma yo'laklarning turi (video, ovoz, matn): {"avc1", "mp4a", "ec-3", ...}."""
+    with open(yol, "rb") as f:
+        d = f.read()
+    out, i = set(), d.find(b"stsd")
+    while i >= 0:
+        if i + 20 <= len(d):
+            out.add(d[i + 16:i + 20].decode("latin-1"))
+        i = d.find(b"stsd", i + 4)
+    return out
+
+
+async def tayyorla(vkey):
+    """Yangi tashlangan fayl: boshi va mundarijasi saqlanadi; ilovada (brauzerda) ochilishiga xalal beradigan
+    narsalar ro'yxati qaytadi - admin tilida. Hammasi joyida bo'lsa bo'sh."""
+    it = nusxa(vkey)
+    if not it or not ready():
+        return []
+    if it["mime"] != "video/mp4":
+        return ["fayl MKV turida — ko'p telefonda ochilmaydi. MP4 qilib tashlash kerak"]
+    await asyncio.wait_for(_kesh_yasa(vkey, it), 300)
+    m = _meta.get(vkey) or {}
+    qismlar = _kesh_qismlar(vkey, it)
+    if not m.get("c") or not qismlar:
+        return ["fayl ichi o'qilmadi — MP4 emasga o'xshaydi"]
+    out = []
+    if m["c"] in ("hev1", "hvc1") or m.get("prof") == 110:
+        out.append("video turi (%s) Windows va ayrim Android'larda ochilmaydi. H.264 bo'lsa hammada ochiladi"
+                   % ("H.265" if m["c"] != "avc1" else "10 bit"))
+    if qismlar[-1][0] > 0:
+        turlar = await asyncio.to_thread(_ovozlar, qismlar[-1][2])
+        if turlar & {"ac-3", "ec-3", "dtsc", "dtse", "mlpa", "ac-4"} and "mp4a" not in turlar:
+            out.append("ovoz turi (Dolby) ko'p telefonda eshitilmaydi. Ovozi AAC bo'lishi kerak")
+    return out
 
 
 # --- RANGE ---
@@ -621,7 +666,7 @@ async def _meta_hammasi():
         return
     import catalog
     soni = 0
-    for film in catalog.FILMS:
+    for film in hpserial.qismlar() + list(catalog.FILMS):
         for v in versions(film):
             if "codec" in v:
                 continue
@@ -668,6 +713,8 @@ async def api_info(request):
             _korish_belgi(uid, PING_DAQ)
         return cors(web.json_response({"ok": True, "kor": hozir()}))
     film = str(body.get("film") or "")[:12]
+    if _QISM.match(film) and not hpserial.korinadi(uid):
+        return cors(web.json_response({"ok": False, "error": "yopiq"}))
     if not ready():
         return cors(web.json_response({"ok": True, "ready": False, "versions": []}))
     # Bot filmni faqat kanalga a'zolarga beradi - pleyerda ham shu qoida (None - Telegram javob bermadi: o'tkazamiz)
@@ -702,7 +749,7 @@ async def api_video(request):
         return web.Response(status=403, text="key", headers=base)
     vkey = request.match_info.get("v", "")
     item = nusxa(vkey)
-    if not item or not item["size"]:
+    if not item or not item["size"] or (_QISM.match(vkey) and not hpserial.korinadi(uid)):
         return web.Response(status=404, text="nusxa", headers=base)
     size = item["size"]
     try:

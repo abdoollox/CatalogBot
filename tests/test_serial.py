@@ -211,6 +211,57 @@ async def main():
     await hpserial.on_group_video(Msg(70, 7, cap="1-fasl 2-qism"))
     check("qo'lda bog'langan avtomatik bilan almashmaydi", hpserial.source(1, 2, "uz") == (-100, 99))
 
+    # --- Bir qismning bir nechta sifati va pleyer uchun nusxalar (2026-12-23) ---
+    import hpfilms
+    hpserial._data.update({"eps": {}, "elon": [], "ochiq": True, "group": -100})
+    hpfilms._data["group"] = -100
+    def fayl(mid, nom, dur=3500, size=900000000, h=1080):
+        return {"mid": mid, "name": nom, "cap": "", "size": size, "dur": dur, "h": h}
+    check("birinchi fayl - yangi qism", hpserial._place(fayl(1, "S01E01.720p.mp4", h=720), 1, 1, "en", "nom") is True)
+    check("Full HD qo'shilsa yangi qism emas", hpserial._place(fayl(2, "S01E01.1080p.mp4"), 1, 1, "en", "nom") is False)
+    check("ikkala sifat turadi, chatga yaxshisi ketadi", hpserial.source(1, 1, "en") == (-100, 2)
+          and hpserial.source(1, 1, "en", "hd") == (-100, 1) and hpserial.source(1, 1, "en", "sd") == (-100, 2))
+    check("pleyer nusxalari", hpserial.nusxa("s1e1_en")["mid"] == 2 and hpserial.nusxa("s1e1_en@hd")["mid"] == 1
+          and hpserial.nusxa("s1e1_en@sd") is None and hpserial.nusxa("s1e2_en") is None and hpserial.nusxa("hp1_uz") is None)
+    hpserial._place(fayl(3, "S01E01.2160p.mp4", h=2160), 1, 1, "en", "nom")
+    check("Full HD turganda 4K olinmaydi", hpserial.source(1, 1, "en") == (-100, 2))
+    hpserial._place(fayl(4, "S01E02.2160p.mp4", h=2160), 1, 2, "en", "nom")
+    check("faqat 4K bo'lsa olinadi", hpserial.source(1, 2, "en") == (-100, 4))
+    hpserial._place(fayl(5, "S01E02.1080p.mp4"), 1, 2, "en", "nom")
+    check("Full HD kelsa 4K o'rnini oladi", hpserial.source(1, 2, "en") == (-100, 5))
+    hpserial._place(fayl(6, "S01E01.720p.mp4", dur=9000, h=720), 1, 1, "en", "nom")
+    check("uzunligi boshqa fayl - eskilari ketadi", hpserial.source(1, 1, "en") == (-100, 6) and hpserial.nusxa("s1e1_en") is None)
+    check("eski yozuv (sifatsiz) ham o'qiladi", hpserial._data["eps"].update({"s1e3_uz": dict(fayl(7, "x.mp4", h=720), by="nom", at=1)}) is None
+          and hpserial.nusxa("s1e3_uz@hd")["mid"] == 7 and hpserial.nusxa("s1e3_uz") is None)
+    hpserial._place(fayl(8, "S01E03.1080p.mp4"), 1, 3, "uz", "nom")
+    check("eski yozuvga yangi sifat qo'shiladi", hpserial.nusxa("s1e3_uz@hd")["mid"] == 7 and hpserial.nusxa("s1e3_uz")["mid"] == 8)
+    hpserial._place({"mid": 9, "name": "", "cap": "", "size": 0, "dur": 0}, 1, 4, "uz", "qolda")
+    check("qo'lda bog'langan (hajmsiz) pleyerga yaramaydi, chatga ketadi",
+          hpserial.nusxa("s1e4_uz") is None and hpserial.source(1, 4, "uz") == (-100, 9))
+    hpfilms._data["group"] = -200
+    check("boshqa guruhdagi fayl pleyerda yo'q", hpserial.nusxa("s1e3_uz") is None)
+    hpfilms._data["group"] = -100
+    check("qismlar ro'yxati", hpserial.qismlar() == ["s1e1", "s1e2", "s1e3", "s1e4"])
+    # Yangi fayl tekshiruvi adminga aytiladi
+    async def soxta_tayyorla(v):
+        return ["ovoz turi (Dolby)"] if v == "s1e2_en" else []
+    hpserial._cfg["tayyorla"] = soxta_tayyorla
+    n = len(hpserial._cfg["bot"].sent)
+    await hpserial._tayyorla("s1e2_en")
+    t = hpserial._cfg["bot"].sent[n:]
+    check("muammoli fayl haqida bitta xabar", len(t) == 1 and "Full HD: ovoz turi (Dolby)" in t[0][1])
+    hpserial._data["eps"]["s1e2_en"]["v"]["hd"] = fayl(10, "720p", h=720)
+    hpserial._cfg["tayyorla"] = lambda v: _bosh()
+    async def _bosh():
+        return []
+    await hpserial._tayyorla("s1e2_en")
+    check("hammasi joyida - xabar yo'q", len(hpserial._cfg["bot"].sent) == n + 1)
+    hpserial._data["eps"]["s1e2_en"]["v"] = {"fhd": fayl(5, "1080p", size=3000000000)}
+    await hpserial._tayyorla("s1e2_en")
+    check("katta fayl, HD yo'q - maslahat", "HD (720p)" in hpserial._cfg["bot"].sent[-1][1])
+    hpserial._cfg.pop("tayyorla")
+    hpserial._data["elon"] = []
+
     hpserial._data.update({"eps": {}, "ochiq": False})
     hpserial.load()
     check("fayldan qayta o'qiladi", "s1e1_uz" in hpserial._data["eps"] and hpserial._data["ochiq"] is True)

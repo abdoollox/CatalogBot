@@ -366,6 +366,50 @@ async def amain():
         r = await cl.get(u4)
         check("avc1 fayl o'zgarmasdan uzatiladi", await r.read() == avc10)
     check("_yamoq: bo'lak chegarasida", hppleyer._yamoq(b"xxhe", 10, 12) == b"xxhv" and hppleyer._yamoq(b"v1yy", 14, 12) == b"c1yy")
+
+    # --- Serial qismlari ham shu pleyerda (2026-12-23) ---
+    import hpserial
+    def mp4_2(video, ovoz):
+        tr = b"".join(box(b"trak", box(b"mdia", box(b"minf", box(b"stbl", box(b"stsd", b"\0" * 4 + struct.pack(">I", 1) + e)))))
+                      for e in (video, ovoz))
+        return (box(b"ftyp", b"isom" + b"\0" * 4) + box(b"mdat", bytes(i % 251 for i in range(200000)))
+                + box(b"moov", box(b"mvhd", b"\0" * 100) + tr))
+    avc = box(b"avc1", b"\0" * 78 + box(b"avcC", bytes([1, 100, 0, 40]) + b"\0" * 10))
+    FAYL.update({60: mp4_2(avc, box(b"mp4a", b"\0" * 60)), 61: mp4_2(avc, box(b"ec-3", b"\0" * 60)),
+                 62: mp4_2(box(b"hvc1", b"\0" * 78), box(b"mp4a", b"\0" * 60)), 63: b"\x1aE\xdf\xa3" * 3000})
+    def qism(mid, nom="x.mp4", h=1080):
+        return {"mid": mid, "name": nom, "size": len(FAYL[mid]), "dur": 3500, "h": h}
+    hpserial._cfg["admin_ids"] = {42}
+    hpserial._data.update({"group": hpfilms._data["group"], "ochiq": False, "eps": {
+        "s1e1_en": dict(qism(60), v={"fhd": qism(60), "hd": qism(61, h=720)}),
+        "s1e1_uz": qism(62), "s1e2_en": qism(63, "S01E02.mkv")}})
+    vs = hppleyer.versions("s1e1")
+    check("qism nusxalari: til va sifat, dublyajsiz", [(v["v"], v["lang"], v["q"], v["dub"]) for v in vs] ==
+          [("s1e1_uz", "uz", "fhd", ""), ("s1e1_en", "en", "fhd", ""), ("s1e1_en@hd", "en", "hd", "")])
+    check("H.264 + AAC - muammo yo'q", await hppleyer.tayyorla("s1e1_en") == [])
+    check("Dolby ovoz aytiladi", "Dolby" in " ".join(await hppleyer.tayyorla("s1e1_en@hd")))
+    check("H.265 aytiladi", "H.265" in " ".join(await hppleyer.tayyorla("s1e1_uz")))
+    check("MKV aytiladi", "MKV" in " ".join(await hppleyer.tayyorla("s1e2_en")))
+    eski_rejim = hppleyer._data["ochiq"]
+    hppleyer._data["ochiq"] = True
+    async with TestClient(TestServer(app)) as cl:
+        h42, h7 = ({"X-Telegram-Init-Data": init_data(u)} for u in (42, 7))
+        r = await cl.post("/api/pleyer", json={"film": "s1e1"}, headers=h42)
+        j = await r.json()
+        check("admin sinov rejimida qismni ko'radi", j.get("ready") and len(j["versions"]) == 3 and j["key"])
+        r = await cl.post("/api/pleyer", json={"film": "s1e1"}, headers=h7)
+        check("oddiy odamga sinov rejimida yopiq", (await r.json()) == {"ok": False, "error": "yopiq"})
+        u = "/api/pleyer/v/s1e1_en?k="
+        r = await cl.get(u + hppleyer.make_key(7))
+        check("kaliti bilan ham ochilmaydi", r.status == 404)
+        r = await cl.get(u + hppleyer.make_key(42), headers={"Range": "bytes=0-"})
+        check("qism oqimi bayt-baytiga to'g'ri", r.status == 206 and await r.read() == FAYL[60])
+        hpserial._data["ochiq"] = True
+        r = await cl.get(u + hppleyer.make_key(7), headers={"Range": "bytes=100-299"})
+        check("ochiq rejimda hammaga", r.status == 206 and await r.read() == FAYL[60][100:300])
+    hppleyer._data["ochiq"] = eski_rejim
+    hpserial._data["ochiq"] = False
+    check("filmlar o'zgarmadi", len(hppleyer.versions("hp1")) == 5 and hppleyer.nusxa("s1e1_en~zor") is None)
     hppleyer._chunks = fake_chunks
 
     # --- Admin buyrug'i: kalit tekshiruvi ---

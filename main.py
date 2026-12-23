@@ -2817,6 +2817,7 @@ async def main():
             "brand": lambda lang: T(lang)["brand"],
             "elon": hppochta.tilda_tarqat,
             "webapp_url": webapp_url,
+            "tayyorla": hppleyer.tayyorla,
         })
     except Exception as serial_error:
         logging.error("Serial moduli ishga tushmadi: %s", serial_error)

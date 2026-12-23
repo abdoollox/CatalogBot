@@ -32,6 +32,10 @@ bo'lsa, admin qism bog'langani haqidagi xabar (yoki /serial javobi) ostidagi tug
 bosadi - noto'g'ri fayl tashlansa hammaga xabar ketib qolmasin. Tugma hali xabar
 berilmagan HAMMA qismni bitta xabarga yig'adi (premyerada birdan ikki qism chiqadi,
 2026-12-25), faqat 10:00-21:00 da ishlaydi va serial sahifasini ochadi.
+
+ILOVADA KO'RISH (egasi, 2026-12-23): qismlar ham filmlar kabi pleyerda ochiladi (hppleyer). Bitta qismning bir nechta
+sifati bo'lishi mumkin (Full HD, HD, SD - nomidan yoki balandligidan, hpfilms.quality_of): "v" ichida turadi, chatga
+yaxshisi ketadi. Fayl brauzer o'ynata olmaydigan turda bo'lsa bot adminga aytadi (_tayyorla).
 """
 
 import asyncio
@@ -139,12 +143,38 @@ def parse_key(k):
     return (int(m.group(1)), int(m.group(2)), m.group(3)) if m else None
 
 
-def source(s, e, lang):
-    """(chat_id, message_id) - qism qayerdan nusxalanadi. Yo'q bo'lsa None."""
+def source(s, e, lang, q=None):
+    """(chat_id, message_id) - qism qayerdan nusxalanadi. q - so'ralgan sifat (yo'q bo'lsa asosiysi). Yo'q bo'lsa None."""
     it = _data["eps"].get(key(s, e, lang))
     if it and _data.get("group"):
-        return _data["group"], int(it["mid"])
+        return _data["group"], int(((it.get("v") or {}).get(q) or it)["mid"])
     return None
+
+
+# --- ILOVADAGI PLEYER UCHUN (hppleyer) ---
+
+_VKEY = re.compile(r"^(s\d{1,2}e\d{1,3}_(?:uz|ru|en))(?:@(hd|sd))?$")
+
+
+def nusxa(vkey):
+    """"s1e1_en" (Full HD) yoki "s1e1_en@hd" -> guruhdagi video yoki None. Hajmi noma'lum (qo'lda bog'langan) - pleyerga yaramaydi."""
+    m = _VKEY.match(vkey or "")
+    it = _data["eps"].get(m.group(1)) if m else None
+    # Pleyer fayllarni filmlar guruhidan oladi - serial ham o'sha guruhda
+    if not it or not _data.get("group") or _data["group"] != hpfilms._data.get("group"):
+        return None
+    q = m.group(2) or "fhd"
+    v = (it.get("v") or {hpfilms.quality_of(it): it}).get(q)
+    return v if v and v.get("size") else None
+
+
+def qismlar():
+    """Pleyer uchun nomlar: ["s1e1", ...]."""
+    return sorted({k.rsplit("_", 1)[0] for k in _data["eps"]})
+
+
+def korinadi(uid):
+    return bool(_data.get("ochiq")) or _is_admin_id(abs(int(uid)))
 
 
 # --- ILOVA UCHUN RO'YXAT ---
@@ -222,9 +252,17 @@ def _is_admin(message):
     return bool(message.sender_chat and message.sender_chat.id == message.chat.id)
 
 
+_4K = re.compile(r"2160\s*p|\b4k\b|\buhd\b", re.I)
+
+
+def _katta(it):
+    """4K nusxa: ilovada og'irlik qiladi, Full HD bo'lsa kerak emas."""
+    return int(it.get("h") or 0) > 1500 or bool(_4K.search("%s\n%s" % (it.get("name") or "", it.get("cap") or "")))
+
+
 def _place(it, s, e, lang, how):
     """Qismni jadvalga qo'yadi. Qo'lda bog'langan avtomatik bilan almashtirilmaydi.
-    Yangi (ilgari bo'lmagan) qism bo'lsa True."""
+    Yangi (ilgari bo'lmagan) qism bo'lsa True. Boshqa sifatdagi nusxasi - yoniga qo'shiladi."""
     k = key(s, e, lang)
     old = _data["eps"].get(k)
     if old and old.get("by") == "qolda" and how != "qolda":
@@ -232,8 +270,45 @@ def _place(it, s, e, lang, how):
     yangi = old is None
     # Xabar berilmagan qismning fayli almashsa (masalan sinov videosi o'rniga haqiqiysi) - chiqqan kuni shu payt
     eski_at = (old or {}).get("at") if k in _data["elon"] else None
-    _data["eps"][k] = dict(it, by=how, at=eski_at or int(time.time()))
+    v = {}
+    if old and how != "qolda":
+        v = dict(old.get("v") or {hpfilms.quality_of(old): {x: old[x] for x in old if x not in ("by", "at", "v")}})
+        # Uzunligi boshqa fayl - bu o'sha qismning boshqa sifati emas (xato fayl yoki sinov videosi edi): eskilari ketadi
+        if it.get("dur") and any(abs(x["dur"] - it["dur"]) > 120 for x in v.values() if x.get("dur")):
+            v = {}
+    q = "fhd" if _katta(it) else hpfilms.quality_of(it)
+    if not (_katta(it) and q in v and not _katta(v[q])):       # Full HD turganda 4K olinmaydi
+        v[q] = dict(it)
+    asosiy = next(v[x] for x in hpfilms.QUALITIES if x in v)
+    _data["eps"][k] = dict(asosiy, by=how, at=eski_at or int(time.time()), v=v)
     return yangi
+
+
+def _sifatlar(k):
+    return ", ".join(hpfilms.Q_LABEL[q] for q in hpfilms.QUALITIES if q in (_data["eps"].get(k, {}).get("v") or {}))
+
+
+async def _tayyorla(k):
+    """Yangi fayl: boshi serverga olinadi (film tez boshlansin) va turi tekshiriladi - muammo bo'lsa adminga aytiladi."""
+    if not _cfg.get("tayyorla"):
+        return
+    try:
+        v = _data["eps"].get(k, {}).get("v") or {}
+        muammo = []
+        for q in hpfilms.QUALITIES:
+            if q in v:
+                for m in await _cfg["tayyorla"](k + ("" if q == "fhd" else "@" + q)) or ():
+                    muammo.append("%s: %s" % (hpfilms.Q_LABEL[q], m))
+        katta = v.get("fhd") and "hd" not in v and "sd" not in v and v["fhd"].get("dur") and \
+            v["fhd"]["size"] / v["fhd"]["dur"] > 350 * 1024
+        if katta:
+            muammo.append("fayl katta — ko'p odam birdan ko'rsa sekinlashadi. HD (720p) nusxasini ham shu mavzuga tashlang")
+        if muammo:
+            p = parse_key(k)
+            await _tell("⚠️ %d-fasl %d-qism (%s), ilovada ko'rish:\n— %s\n\nTelegram'ga yuklab olish ishlaydi."
+                        % (p[0], p[1], p[2], "\n— ".join(muammo)))
+    except Exception as err:
+        logging.error("Serial qismi tayyorlanmadi (%s): %s", k, err)
 
 
 def kutayotgan():
@@ -339,13 +414,16 @@ async def on_group_video(message: types.Message):
         return
     yangi = _place(it, se[0], se[1], lang, "nom")
     _save()
-    matn = "📺 %d-fasl %d-qism (%s) %s ← %d-xabar" % (
-        se[0], se[1], lang, "bog'landi" if yangi else "yangilandi", it["mid"])
+    k = key(se[0], se[1], lang)
+    matn = "📺 %d-fasl %d-qism (%s) %s ← %d-xabar\nSifati: %s" % (
+        se[0], se[1], lang, "bog'landi" if yangi else "yangilandi", it["mid"], _sifatlar(k) or "—")
+    if _cfg.get("tayyorla"):
+        asyncio.create_task(_tayyorla(k))
     if not _data.get("ochiq"):
         await _tell(matn + "\nRejim: sinov — ilovada faqat adminlar ko'radi. Ochish: /serial ochiq")
-    elif key(se[0], se[1], lang) not in _data["elon"]:
-        await _tell(matn + "\nIlovada ko'rinadi. Hamma qism va tillarni tashlab bo'lgach tugmani bosing - "
-                    "bitta xabarda aytiladi.\nHali xabar berilmagan: " + _kutish_matni(kutayotgan()), _elon_tugma())
+    elif k not in _data["elon"]:
+        await _tell(matn + "\nIlovada ko'rinadi. Shu tildagi hamma qismni tashlab bo'lgach tugmani bosing - "
+                    "bitta xabarda aytiladi, xabar faqat shu tildagilarga boradi.\nHali xabar berilmagan: " + _kutish_matni(kutayotgan()), _elon_tugma())
     else:
         await _tell(matn)
 
@@ -477,9 +555,10 @@ def _sifat(h):
     return None
 
 
-def caption(s, e, lang):
+def caption(s, e, lang, q=None):
     k = KARTA.get(lang) or KARTA["uz"]
     it = _data["eps"].get(key(s, e, lang)) or {}
+    it = (it.get("v") or {}).get(q) or it
     brand = _cfg["brand"](lang) if _cfg.get("brand") else "GARRI POTTER KOLLEKSIYA"
     lines = ["<b>%s</b>" % (k["nom"] % (s, e)), k["ost"], "— — — — — — — — — —",
              "%s %s: %s" % (emoji.tag("yil"), k["yil"], YIL)]
@@ -566,7 +645,7 @@ async def api_send(request):
     lang = str(body.get("lang", "uz"))
     if not _data.get("ochiq") and not _is_admin_id(uid):
         return cors(web.json_response({"ok": False, "error": "not_ready"}))
-    manba = source(s, e, lang) if lang in LANGS else None
+    manba = source(s, e, lang, str(body.get("q") or "")) if lang in LANGS else None
     if not manba:
         return cors(web.json_response({"ok": False, "error": "not_ready"}))
     hozir = time.time()
@@ -576,7 +655,7 @@ async def api_send(request):
     chat = _cfg["tg_chat_id"](uid)
     if await _cfg["is_subscribed"](chat) is False:
         return cors(web.json_response({"ok": False, "error": "not_subscribed"}))
-    matn = caption(s, e, lang)
+    matn = caption(s, e, lang, str(body.get("q") or ""))
     kw = dict(chat_id=chat, from_chat_id=manba[0], message_id=manba[1], parse_mode="HTML",
               reply_markup=keyboard(s, e, lang), protect_content=True)
     try:
@@ -606,7 +685,7 @@ async def api_send(request):
 # --- ULASH ---
 
 def register(dp, bot, app, cfg):
-    """cfg: admin_ids, verify_init_data, cors, is_subscribed, tg_chat_id, log, brand, elon.
+    """cfg: admin_ids, verify_init_data, cors, is_subscribed, tg_chat_id, log, brand, elon, tayyorla(nusxa) -> [muammo].
     hpfilms DAN OLDIN ulanadi (mavzu filtri alohida, lekin tartib aniq bo'lsin)."""
     _cfg.update(cfg)
     _cfg["bot"] = bot
