@@ -4,11 +4,12 @@
 - Boostni faqat Telegram Premium egalari bera oladi, shuning uchun ilovadagi karta FAQAT ularga
   (initData dagi is_premium) va botga kirganiga bir kun bo'lganlarga chiqadi. Ommaviy xabar yo'q.
 - Kim boost berganini bot biladi (kanalda admin): `chat_boost` hodisasi va `getUserChatBoosts`.
-- Boost berganga «Chaqmoq» nishoni (hpnishon «boost», olinmaguncha ro'yxatda ko'rinmaydi: Premiumi yo'q
+- Har Premiumda 4 ta boost bor. TO'RTTASINI ham berganga (TOLIQ) «Chaqmoq» nishoni va rahmat (hpnishon «boost», olinmaguncha ro'yxatda ko'rinmaydi: Premiumi yo'q
   odam uni ololmaydi). Galleon va ball BERILMAYDI. Boost tugasa nishon qoladi.
-- HAMMAGA = False - karta faqat adminga (Premiumi bo'lmasa ham, ko'rinishini bilish uchun) va sinovchilarga:
+- HAMMAGA = True (egasi, 2026-12-23). False bo'lsa karta faqat adminga (Premiumi bo'lmasa ham, ko'rinishini bilish uchun) va sinovchilarga:
   /data/boost.json {"sinov": ["username" yoki id]} - egasining Premiumli akkaunti; fayl o'zgarsa bot qayta yonmaydi.
-POST /api/boost {} -> {ok, on, done, yangi}: yangi - boost birinchi marta ko'rildi, ilova rahmat oynasini chiqaradi.
+POST /api/boost {} -> {ok, on, done, yangi, soni, kerak}: done - to'rttasi ham berilgan; yangi - bu birinchi marta ko'rildi, ilova rahmat
+oynasini chiqaradi; soni 1-3 bo'lsa karta nechta qolganini aytadi.
 """
 import asyncio
 import json
@@ -22,9 +23,10 @@ from aiohttp import web
 import hpanketa
 import hpcup
 
-HAMMAGA = False
+HAMMAGA = True
+TOLIQ = 4
 PATH = os.getenv("HP_BOOST_PATH", "/data/boost.json")
-QAYTA = 86400          # boosti bor odam Telegram'dan shuncha soniyada bir marta qayta tekshiriladi
+QAYTA = 86400          # hamma boostini bergan odam Telegram'dan shuncha soniyada bir marta qayta tekshiriladi
 
 _cfg = {}
 
@@ -61,7 +63,8 @@ def _yoz(uid, soni):
                          " ON CONFLICT(user_id) DO UPDATE SET soni=excluded.soni, tekshirildi=excluded.tekshirildi",
                          (uid, soni, _hozir(), int(time.time())))
             # Nishon tabrigi alohida chiqmasin - uning o'rniga ilovada rahmat oynasi bor
-            conn.execute("INSERT OR IGNORE INTO nishon (user_id, code, vaqt, korildi) VALUES (?,'boost',?,1)", (uid, _hozir()))
+            if soni >= TOLIQ:
+                conn.execute("INSERT OR IGNORE INTO nishon (user_id, code, vaqt, korildi) VALUES (?,'boost',?,1)", (uid, _hozir()))
         else:
             conn.execute("UPDATE boost SET soni=0, tekshirildi=? WHERE user_id=?", (int(time.time()), uid))
         conn.commit()
@@ -82,7 +85,7 @@ def _korildi(uid):
     """Rahmat oynasi bir marta: birinchi chaqiruvda True."""
     conn = hpcup._connect()
     try:
-        n = conn.execute("UPDATE boost SET korildi=1 WHERE user_id=? AND korildi=0 AND soni>0", (uid,)).rowcount
+        n = conn.execute("UPDATE boost SET korildi=1 WHERE user_id=? AND korildi=0 AND soni>=?", (uid, TOLIQ)).rowcount
         conn.commit()
         return n > 0
     finally:
@@ -136,21 +139,22 @@ async def api_boost(request):
             (not sinov and await asyncio.to_thread(hpanketa.yangi_odam, uid)):
         return cors(web.json_response({"ok": True, "on": False}))
     bor = await asyncio.to_thread(_ol, uid)
-    if not (bor and bor["soni"] > 0 and time.time() - bor["tekshirildi"] < QAYTA):
+    if not (bor and bor["soni"] >= TOLIQ and time.time() - bor["tekshirildi"] < QAYTA):
         n = await _sana(uid)
         if n is not None:
             await asyncio.to_thread(_yoz, uid, n)
             bor = await asyncio.to_thread(_ol, uid)
         elif not bor:
             return cors(web.json_response({"ok": True, "on": False}))      # Telegram javob bermadi - bezovta qilmaymiz
-    done = bool(bor and bor["soni"] > 0)
+    soni = bor["soni"] if bor else 0
+    done = soni >= TOLIQ
     yangi = done and await asyncio.to_thread(_korildi, uid)
     if yangi and _cfg.get("log"):
         try:
             await _cfg["log"](user, "boost")
         except Exception:
             pass
-    return cors(web.json_response({"ok": True, "on": True, "done": done, "yangi": yangi}))
+    return cors(web.json_response({"ok": True, "on": True, "done": done, "yangi": yangi, "soni": soni, "kerak": TOLIQ}))
 
 
 def register(dp, app, cfg):

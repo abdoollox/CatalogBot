@@ -74,7 +74,7 @@ async def main():
     B.HAMMAGA = False
     check("imzosiz so'rov rad", (await ask(None))["ok"] is False)
     check("yopiq payt oddiy odamga karta yo'q", await ask(2) == {"ok": True, "on": False})
-    check("adminga karta bor", await ask(1) == {"ok": True, "on": True, "done": False, "yangi": False})
+    check("adminga karta bor", await ask(1) == {"ok": True, "on": True, "done": False, "yangi": False, "soni": 0, "kerak": 4})
     check("Premiumsiz adminga ham ko'rinadi", (await ask(1, False))["on"] is True)
     with open(B.PATH, "w") as f:
         json.dump({"sinov": ["@Sinov_Nomi", 3]}, f)
@@ -84,17 +84,23 @@ async def main():
     os.remove(B.PATH)
     B.HAMMAGA = True
     del chaqiruv[:]
+    H = lambda soni=0, done=False, yangi=False: {"ok": True, "on": True, "done": done, "yangi": yangi, "soni": soni, "kerak": 4}
+    nish = lambda uid: "boost" in [x["code"] for x in hpnishon._boshqa(uid)["list"]]
     check("Premiumsizga karta yo'q, Telegram so'ralmaydi", await ask(2, False) == {"ok": True, "on": False} and not chaqiruv)
     check("yangi odamga hali yo'q", (await ask(3))["on"] is False)
-    check("Premium egasiga bor", await ask(2) == {"ok": True, "on": True, "done": False, "yangi": False})
+    check("Premium egasiga bor", await ask(2) == H())
     check("nishon hali yo'q va ro'yxatda ko'rinmaydi", "boost" not in [x["code"] for x in hpnishon._royxat(2)["list"]])
     boostlar[2] = 1
-    check("boost bergach - rahmat", await ask(2) == {"ok": True, "on": True, "done": True, "yangi": True} and log == [(2, "boost")])
+    check("bitta boost - karta turadi, nishon va rahmat yo'q", await ask(2) == H(1) and not nish(2) and not log)
+    boostlar[2] = 3
+    check("uchta boost ham yetmaydi, har safar qayta sanaladi", await ask(2) == H(3) and not nish(2))
+    boostlar[2] = 4
+    check("to'rttasi berilgach - rahmat", await ask(2) == H(4, True, True) and log == [(2, "boost")])
     n = len(chaqiruv)
-    check("ikkinchi marta rahmat yo'q, Telegram qayta so'ralmaydi", (await ask(2))["yangi"] is False and len(chaqiruv) == n)
+    check("ikkinchi marta rahmat yo'q, Telegram qayta so'ralmaydi", await ask(2) == H(4, True) and len(chaqiruv) == n)
     r = hpnishon._royxat(2)
     check("nishon bor, alohida tabrik chiqmaydi", [x["got"] for x in r["list"] if x["code"] == "boost"] == [True] and "boost" not in r["new"])
-    check("boshqalar ham ko'radi", "boost" in [x["code"] for x in hpnishon._boshqa(2)["list"]])
+    check("boshqalar ham ko'radi", nish(2))
 
     # Kanaldagi post orqali bergan: hodisa keladi, rahmat ilovani ochganda
     boostlar[4] = 2
@@ -102,14 +108,16 @@ async def main():
     await B.on_boost(hod(4, -999))
     check("boshqa kanal hodisasi hisobga olinmaydi", B._ol(4) is None)
     await B.on_boost(hod(4))
-    check("hodisa yozildi", B._ol(4)["soni"] == 2 and (await ask(4))["yangi"] is True)
+    check("hodisa yozildi, 2 ta - nishonsiz", B._ol(4)["soni"] == 2 and not nish(4))
+    boostlar[4] = 4
+    await B.on_boost(hod(4))
+    check("hodisa bilan 4 taga yetdi - nishon, ilovada rahmat", nish(4) and await ask(4) == H(4, True, True))
     await B.on_boost(NS(chat=NS(id=-100), boost=NS(source=NS(user=None))))
     boostlar[4] = 0
     await B.on_boost_ketdi(hod(4))
-    d = await ask(4)
-    check("boost tugasa karta qaytadi, nishon qoladi", d["done"] is False and "boost" in [x["code"] for x in hpnishon._boshqa(4)["list"]])
-    boostlar[4] = 1
-    check("qayta bersa rahmat takrorlanmaydi", await ask(4) == {"ok": True, "on": True, "done": True, "yangi": False})
+    check("boost tugasa karta qaytadi, nishon qoladi", await ask(4) == H() and nish(4))
+    boostlar[4] = 4
+    check("qayta bersa rahmat takrorlanmaydi", await ask(4) == H(4, True))
     boostlar[1] = "xato"
     check("Telegram javob bermasa karta chiqmaydi", (await ask(1))["on"] is False)
 
