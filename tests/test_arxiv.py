@@ -50,6 +50,10 @@ check("teatr nusxasi o'z o'rnida", hpfilms.source("hp1", "en") == (-100, 1))
 check("uzaytirilgan nusxa botga bog'lanmaydi", all(x["mid"] != 2 for x in hpfilms._data["map"].values()))
 check("IMAX bog'lanmaydi", hpfilms.source("hp4", "en") is None)
 check("oddiy nom versiya emas", hpfilms.versiya_of(hammasi[0]) is None)
+check("3D alohida versiya", hpfilms.versiya_of(V(9, "Harry_Potter_Deathly_Hallows_Part_2_3D_1080p.mp4")) == "3d")
+check("Half-SBS ham 3D", hpfilms.versiya_of(V(9, "Fantastic Beasts 2016 1080p Half-SBS.mp4")) == "3d")
+check("Open Matte alohida", hpfilms.versiya_of(V(9, "Goblet.of.Fire.Open.Matte.1080p.mkv")) == "ochiq")
+check("kodek nomi 3D emas", hpfilms.versiya_of(V(9, "Harry Potter x264 A3D1 (2001)(1080p).mp4")) is None)
 check("Maksimus kabi so'z IMAX emas", hpfilms.versiya_of(V(9, "Climax.mp4")) is None)
 
 F = {(x["film"], x["v"], x["lang"], x["dub"], x["q"]): x for x in hparxiv.filmlar()}

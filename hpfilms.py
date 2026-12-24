@@ -256,15 +256,21 @@ _SKIP = re.compile(r"\[\s*\d\s*\]|2160p|\b4k\b|ultra\s*hd|\buhd\b", re.I)
 
 # Teatr nusxasidan boshqa versiyalar (egasi, 2026-12-23): uzaytirilgan / rejissyor nusxasi va IMAX.
 # Ular teatr nusxasining O'RNINI EGALLAMASIN - bot yubormaydi, faqat paneldagi "Arxiv"da ko'rinadi.
-_V_IMAX = re.compile(r"\bimax\b|open\s*matte", re.I)
+_V_IMAX = re.compile(r"\bimax\b", re.I)
+_V_OCHIQ = re.compile(r"open\s*matte|to.?liq\s+kadr", re.I)
+_V_3D = re.compile(r"(?<![a-z0-9])(?:blu-?ray\s*)?3d(?![a-z0-9])|\bh?-?(?:sbs|half-ou)\b", re.I)
 _V_EXT = re.compile(r"\bextended\b|uzaytirilgan|расширенн|реж[иі]сс[её]рск|director'?s?\s*cut|rejiss[yi]or", re.I)
 
 
 def versiya_of(it):
-    """"imax" | "ext" | None (oddiy teatr nusxasi) - nomidan yoki izohidan."""
+    """imax | ochiq (Open Matte) | 3d | ext | None (oddiy teatr nusxasi) - nomidan yoki izohidan."""
     text = ("%s\n%s" % (it.get("name") or "", it.get("cap") or "")).replace("_", " ").replace(".", " ").replace("’", "'")
     if _V_IMAX.search(text):
         return "imax"
+    if _V_OCHIQ.search(text):
+        return "ochiq"
+    if _V_3D.search(text):
+        return "3d"
     return "ext" if _V_EXT.search(text) else None
 
 

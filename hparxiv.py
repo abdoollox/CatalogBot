@@ -34,7 +34,7 @@ def _til(it):
 
 
 def filmlar():
-    """[{film, lang, dub, v, q, size, dur, parts}]. v: teatr | ext | imax; parts > 1 - bo'laklangan."""
+    """[{film, lang, dub, v, q, size, dur, parts}]. v: teatr | ext | 3d | imax | ochiq; parts > 1 - bo'laklangan."""
     out, bor = [], set()
     for k, it in hpfilms._data["map"].items():
         m = re.match(r"^((?:hp|fb)\d)_(uz|ru|en)(?:~(\w+))?(?:@(\w+))?$", k)
