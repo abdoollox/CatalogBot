@@ -39,6 +39,8 @@ hammasi = [
     V(5, "Harry_Potter_And_The_Chamber_Of_Secrets_2002_2160p_4K.mp4", "Chamber of Secrets [1]", size=400),
     V(6, "Harry_Potter_And_The_Chamber_Of_Secrets_2002_2160p_4K.mp4", "Chamber of Secrets [2]", size=300),
     V(7, "Harry Potter and the Goblet of Fire IMAX 1080p.mp4", tl="en"),
+    V(10, "Harry_Potter_And_The_Deathly_Hallows_Part_1_2010_2160p_4K_BluRay.mp4", "🎬 Harry Potter and the Deathly Hallows Part 1 [1]", size=30, dur=4),
+    V(11, "Harry_Potter_And_The_Deathly_Hallows_Part_1_2010_2160p_4K_BluRay.mp4", "🎬 Harry Potter and the Deathly Hallows Part 1 [2]", size=20, dur=3),
     V(8, "Гарри Поттер и Кубок Огня расширенная версия 1080p.mp4", tl="ru"),
 ]
 hpfilms._data.update(group=-100, topics={}, map={}, empty=[], seen={str(x["mid"]): x for x in hammasi})
@@ -57,9 +59,11 @@ check("o'zbekcha HD, MY5", ("hp1", "teatr", "uz", "my5", "hd") in F)
 check("ZO'R TV alohida", ("hp1", "teatr", "uz", "zor", "fhd") in F)
 k4 = F.get(("hp2", "teatr", "en", None, "4k"))
 check("4K ikki qism bitta yozuv", k4 and k4["parts"] == 2 and k4["size"] == 700)
+k7 = F.get(("hp7", "teatr", "en", None, "4k"))
+check("Part 1 [2] - 7-filmning ikkinchi bo'lagi", k7 and k7["size"] == 50 and k7["dur"] == 7 and not any(x[0] == "hp8" for x in F))
 check("IMAX ko'rinadi", ("hp4", "imax", "en", None, "fhd") in F)
 check("ruscha uzaytirilgan", ("hp4", "ext", "ru", None, "fhd") in F)
-check("ortiqcha yozuv yo'q", len(F) == 7)
+check("ortiqcha yozuv yo'q", len(F) == 8)
 
 hpserial._data["eps"] = {"s1e1_en": {"mid": 9, "name": "x", "cap": "", "size": 5, "h": 1080,
                                      "v": {"fhd": {"size": 5}, "hd": {"size": 3}}}}
@@ -74,7 +78,7 @@ def sorov(kalit):
     return asyncio.run(hparxiv.api_arxiv(types.SimpleNamespace(method="GET", headers={"X-Dash-Token": kalit})))
 check("kalitsiz berilmaydi", sorov("").status == 403)
 j = json.loads(sorov("k").text)
-check("javob to'liq", j["ok"] and len(j["films"]) == 7 and j["books"] and j["albums"] and j["eps"])
+check("javob to'liq", j["ok"] and len(j["films"]) == 8 and j["books"] and j["albums"] and j["eps"])
 check("xabar raqami va guruh chiqmaydi", "mid" not in json.dumps(j) and "-100" not in json.dumps(j))
 
 print("Natija: %d ok, %d xato" % (ok, fail))

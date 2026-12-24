@@ -51,7 +51,8 @@ def filmlar():
         if int(it["mid"]) in bor or not hpfilms._skip(it):
             continue
         text = "%s\n%s" % (it.get("name") or "", it.get("cap") or "")
-        film = hpfilms.film_of(text)
+        # "[2]" - bo'lak raqami, film raqami emas ("Deathly Hallows Part 1 [2]" 8-film bo'lib qolmasin)
+        film = hpfilms.film_of(_QISM.sub(" ", text))
         if not film:
             continue
         lang = _til(it)
