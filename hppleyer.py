@@ -37,6 +37,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import struct
 import time
 
@@ -56,8 +57,15 @@ KEY_TTL = 24 * 3600               # 6 soat edi: pleyerni ochiq qoldirib keyin qa
 REQ = 512 * 1024                  # Telegram'dan bir so'rovda olinadigan bo'lak (eng ko'pi 512 KB)
 MSG_TTL = 20 * 60                 # xabar (fayl havolasi) shuncha vaqt eslab qolinadi
 STAT_KUN = 30                     # statistika necha kun saqlanadi
-MAX_OQIM = 30                     # bir vaqtda shuncha oqimdan ko'p bo'lsa yangi tomosha boshlanmaydi ("band")
-                                  # (har oqim xotirada ~4 MB; konteyner 384 MB, bot o'zi ~170 MB)
+YUK = 8                           # Telegram'dan BIR VAQTDA olinadigan bo'laklar (hamma tomoshabinga umumiy navbat). 2026-12-25:
+                                  # chegara yo'q edi - serial kuni 100 dan ortiq so'rov birdan ketib, Telegram ulanishni har
+                                  # 20 soniyada uzgan, yuklangani behuda ketib, HAMMA film qotgan
+KUT_T = 25                        # soniya: bo'lak shuncha vaqtda kelmasa qayta so'raladi
+MAX_TG = 20                       # Telegram'dan olayotgan oqimlar shundan oshsa yangi tomosha "band" (diskdagilar kirmaydi)
+MAX_DISK = 60                     # to'liq saqlangan (diskdagi) nusxa uchun jami oqimlar chegarasi
+TOLA = ("hp1_uz@hd",)             # serial qismlaridan (MP4) tashqari serverda TO'LIQ saqlanadigan nusxalar
+TOLA_QISM = 64 * 1024 * 1024      # to'liq saqlash shunday bo'laklarda: tayyor bo'lagi darrov ishlatiladi
+TOLA_ZAXIRA = 2560 * 1024 * 1024  # diskda kamida shuncha bo'sh joy qolsin
 
 KESH_BOSH = 2 * 1024 * 1024       # har fayl boshidan shuncha saqlanadi
 KESH_MOOV_MAX = 40 * 1024 * 1024  # bundan katta mundarija saqlanmaydi
@@ -75,6 +83,8 @@ _peer = None
 _msgs = {}                        # mid -> (xabar, vaqt)
 _stat = {}                        # "2026-10-17" -> {"b": bayt, "n": tomosha, "u": [odamlar]}
 _stat_dirty = False
+_yuk = None                       # Semaphore(YUK): navbat bilan (kim oldin so'rasa) - bitta odam hammasini band qilmaydi
+_tg_oqim = 0                      # shulardan hozir Telegram'dan olayotganlari
 _ochiq_oqim = 0                   # hozir uzatilayotgan oqimlar soni
 _korildi = set()                  # (kun, odam, nusxa) - jadvalga bir marta yoziladi
 _ismlar = {}                      # odam -> Telegram ma'lumoti (pleyer ochilganda; jurnalga ismi bilan yozilsin)
@@ -319,36 +329,48 @@ PING_DAQ = 0.7                    # ilova 40 soniyada bir belgi beradi
 PARALLEL = 4                      # bir vaqtda nechta bo'lak so'raladi (2026-10-17: ketma-ket ~0,5 MB/s edi)
 
 
-async def _blok(c, item, off, n):
-    """Fayldan [off, off+n) - bitta mustaqil yuklash (Telegram har so'rovga alohida javob beradi)."""
-    for urinish in (0, 1):
-        msg = await _message(c, item["mid"], fresh=bool(urinish))
-        if msg is None:
-            raise LookupError("xabar topilmadi")
-        out = bytearray()
-        it = c.iter_download(msg.media.document, offset=off, request_size=REQ,
-                             limit=(n + REQ - 1) // REQ, file_size=item["size"] or None)
+def _par():
+    """Bir oqim oldindan nechta bo'lak so'raydi: tomoshabin ko'p bo'lsa kamroq - hammaga teng tegsin."""
+    n = _tg_oqim
+    return PARALLEL if n <= 4 else 2 if n <= 10 else 1
+
+
+async def _blok_ol(c, item, off, n, fresh):
+    msg = await _message(c, item["mid"], fresh=fresh)
+    if msg is None:
+        raise LookupError("xabar topilmadi")
+    out = bytearray()
+    it = c.iter_download(msg.media.document, offset=off, request_size=REQ,
+                         limit=(n + REQ - 1) // REQ, file_size=item["size"] or None)
+    try:
+        async for ch in it:
+            out += ch
+            if len(out) >= n:
+                break
+        return bytes(out[:n])
+    finally:
         try:
-            async for ch in it:
-                out += ch
-                if len(out) >= n:
-                    break
-            return bytes(out[:n])
-        except asyncio.CancelledError:
+            await it.close()            # boshqa markazdan olingan ulanish qaytariladi
+        except Exception:
+            pass
+
+
+async def _blok(c, item, off, n):
+    """Fayldan [off, off+n) - bitta mustaqil yuklash. Bir vaqtda hamma tomoshabinga ko'pi bilan YUK tasi ketadi."""
+    global _yuk
+    if _yuk is None:
+        _yuk = asyncio.Semaphore(YUK)
+    async with _yuk:
+        try:
+            return await asyncio.wait_for(_blok_ol(c, item, off, n, False), KUT_T)
+        except LookupError:
             raise
-        except Exception as e:
-            # Fayl havolasi eskirgan bo'lishi mumkin - xabarni yangidan olib bir marta qayta urinamiz
-            if urinish:
-                raise
-            logging.warning("Pleyer: bo'lak olinmadi (%s), qayta urinish", e)
-        finally:
-            try:
-                await it.close()            # boshqa markazdan olingan ulanish qaytariladi
-            except Exception:
-                pass
+        except Exception as e:          # fayl havolasi eskirgan yoki ulanish uzilgan bo'lishi mumkin
+            logging.warning("Pleyer: bo'lak olinmadi (%s: %s), qayta urinish", type(e).__name__, e)
+        return await asyncio.wait_for(_blok_ol(c, item, off, n, True), KUT_T)
 
 
-async def _chunks(item, start, end):
+async def _chunks(item, start, end, par=None):
     """Fayl baytlari [start, end] oralig'ida, tartib bilan. Bo'laklar PARALLEL tarzda oldindan so'raladi."""
     c = await _get_client()
     if c is None:
@@ -363,7 +385,7 @@ async def _chunks(item, start, end):
     navbat = []
     try:
         for i, (off, uz) in enumerate(joylar):
-            while len(navbat) < min(PARALLEL, i + 1) and len(navbat) + i < len(joylar):
+            while len(navbat) < min(par or _par(), i + 1) and len(navbat) + i < len(joylar):
                 navbat.append(asyncio.ensure_future(_blok(c, item, *joylar[i + len(navbat)])))
             data = await navbat.pop(0)
             a = max(start, off) - off
@@ -397,6 +419,7 @@ def _fayldan(yol, joy, n):
 
 async def _oqim(vkey, item, start, end):
     """[start, end] baytlari: saqlangan qismlar diskdan, qolgani Telegram'dan - tartib bilan."""
+    global _tg_oqim
     qismlar = _kesh_qismlar(vkey, item)
     pos = start
     while pos <= end:
@@ -415,14 +438,84 @@ async def _oqim(vkey, item, start, end):
             continue
         keyingi = min([q[0] for q in qismlar if q[0] > pos] + [end + 1])
         gen = _chunks(item, pos, min(end, keyingi - 1))
+        _tg_oqim += 1
         try:
             async for ch in gen:
                 yield ch
                 pos += len(ch)
+                if pos % TOLA_QISM < BLOK and pos <= end:       # tomosha paytida diskka yangi bo'lak tushgan bo'lishi mumkin
+                    yangi = [x for x in _kesh_qismlar(vkey, item) if x not in qismlar]
+                    if yangi:
+                        qismlar += yangi
+                        if any(x[0] <= pos < x[0] + x[1] for x in yangi):
+                            break
         finally:
+            _tg_oqim -= 1
             await gen.aclose()
+        if any(x[0] <= pos < x[0] + x[1] for x in qismlar):
+            continue
         if pos < min(end + 1, keyingi):
             raise EOFError("Telegram kam bayt berdi")
+
+
+def _tola(vkey, item):
+    """Nusxa boshidan oxirigacha diskda bormi."""
+    pos = 0
+    for off, n, _ in sorted(_kesh_qismlar(vkey, item)):
+        if off > pos:
+            return False
+        pos = max(pos, off + n)
+    return 0 < item["size"] <= pos
+
+
+async def _tola_yasa(vkey, item):
+    """Butun faylni bo'lak-bo'lak diskka oladi (boshi va mundarijasi _kesh_yasa'da). Uzilsa keyingi safar davom etadi."""
+    await _kesh_yasa(vkey, item)
+    m = _meta.get(vkey) or {}
+    if m.get("s") != item["size"] or not m.get("k"):
+        return False
+    pos = 0
+    while pos < item["size"]:
+        bor = max([q[0] + q[1] for q in _kesh_qismlar(vkey, item) if q[0] <= pos < q[0] + q[1]], default=0)
+        if bor:
+            pos = bor
+            continue
+        n = min(pos - pos % TOLA_QISM + TOLA_QISM, item["size"]) - pos
+        if shutil.disk_usage(KESH).free < TOLA_ZAXIRA + n:
+            logging.warning("Pleyer: diskda joy kam, %s to'liq saqlanmadi", vkey)
+            return False
+        yol, soni = _kesh_nomi(vkey, item, pos, n), 0
+        gen = _chunks(item, pos, pos + n - 1, 3)
+        try:
+            with open(yol + ".tmp", "wb") as f:
+                async for ch in gen:
+                    await asyncio.to_thread(f.write, ch)
+                    soni += len(ch)
+        finally:
+            await gen.aclose()
+        if soni != n or _meta.get(vkey) is not m or m.get("s") != item["size"]:
+            os.remove(yol + ".tmp")          # chala yoki fayl shu orada almashgan
+            return False
+        os.replace(yol + ".tmp", yol)
+        m["k"].insert(-1, [pos, n])          # oxirgisi doim mundarija bo'lib qoladi (tayyorla)
+        _meta_save()
+    return True
+
+
+async def _tola_fon():
+    """Serial qismlari (MP4) va TOLA navbat bilan to'liq saqlanadi; yangi qism tushsa o'zi qo'shiladi."""
+    await asyncio.sleep(15)
+    while True:
+        for vkey in [v["v"] for f in hpserial.qismlar() for v in versions(f)] + list(TOLA):
+            it = nusxa(vkey)
+            if not ready() or not it or not it["size"] or it["mime"] != "video/mp4" or _tola(vkey, it):
+                continue
+            try:
+                if await _tola_yasa(vkey, it):
+                    logging.info("Pleyer: %s to'liq saqlandi", vkey)
+            except Exception as e:
+                logging.warning("Pleyer: %s to'liq saqlanmadi: %s: %s", vkey, type(e).__name__, e)
+        await asyncio.sleep(120)
 
 
 async def _kesh_yasa(vkey, item):
@@ -725,9 +818,10 @@ async def api_info(request):
         except Exception as e:
             logging.warning("Pleyer: a'zolik tekshirilmadi: %s", e)
     vs = versions(film)
-    if _ochiq_oqim >= MAX_OQIM:
+    diskda = any(_tola(v["v"], nusxa(v["v"])) for v in vs)
+    if _ochiq_oqim >= MAX_DISK or (not diskda and _tg_oqim >= MAX_TG):
         # Nusxalar ro'yxati baribir boradi: shu yerda ko'rib bo'lmasa ham, filmni Telegram'ga olsa bo'ladi
-        logging.warning("Pleyer: band (%d oqim)", _ochiq_oqim)
+        logging.warning("Pleyer: band (%d oqim, %d Telegram'dan)", _ochiq_oqim, _tg_oqim)
         return cors(web.json_response({"ok": False, "error": "band", "versions": vs, "kor": hozir()}))
     if any("codec" not in v for v in vs):
         asyncio.get_event_loop().create_task(_meta_fon(vs))     # birinchi tomoshagacha tayyor tursin
@@ -846,7 +940,7 @@ def holat_text():
     jami = sum(s.get("b", 0) for s in _stat.values())
     return ("🎬 Pleyer (ilova ichida ko'rish)\nUlanish: %s\nRejim: %s\nHozir ko'ryapti: %d kishi (%d ta oqim, chegara %d)\n\n"
             "Trafik (oxirgi 7 kun):\n%s\nJami %d kunda: %s" % (
-                ulanish, rejim, hozir(), _ochiq_oqim, MAX_OQIM, "\n".join(qator) or "—", len(_stat), _gb(jami)))
+                ulanish, rejim, hozir(), _tg_oqim, MAX_TG, "\n".join(qator) or "—", len(_stat), _gb(jami)))
 
 
 async def on_pleyer_command(message: types.Message):
@@ -897,5 +991,6 @@ def register(dp, bot, app, cfg):
     app.router.add_route("*", "/api/pleyer/v/{v}", api_video)
     asyncio.get_event_loop().create_task(_stat_kuzatuvchi())
     asyncio.get_event_loop().create_task(_meta_hammasi())
+    asyncio.get_event_loop().create_task(_tola_fon())
     logging.info("Pleyer: kalit %s, rejim %s", "bor" if ready() else "yo'q",
                  "ochiq" if _data.get("ochiq") else "sinov")

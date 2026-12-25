@@ -223,12 +223,18 @@ async def amain():
         r = await cl.post("/api/pleyer", json={"film": "hp1"}, headers={"X-Telegram-Init-Data": init_data(7)})
         j7 = await r.json()
         check("a'zo oddiy odam - nusxalar va kalit", j7.get("ready") and hppleyer.check_key(j7["key"]) == 7)
-        hppleyer._ochiq_oqim = hppleyer.MAX_OQIM
+        hppleyer._tg_oqim = hppleyer.MAX_TG
         r = await cl.post("/api/pleyer", json={"film": "hp1"}, headers={"X-Telegram-Init-Data": init_data(7)})
         jb = await r.json()
         check("oqimlar chegarasida - band, lekin nusxalar bor (Telegram'ga olish uchun), kalit yo'q",
               jb["error"] == "band" and not jb["ok"] and len(jb["versions"]) == len(j7["versions"]) and "key" not in jb)
-        hppleyer._ochiq_oqim = 0
+        hppleyer._tola, asl_tola = lambda *a: True, hppleyer._tola
+        r = await cl.post("/api/pleyer", json={"film": "hp1"}, headers={"X-Telegram-Init-Data": init_data(7)})
+        check("to'liq diskda turgan film - Telegram band bo'lsa ham ochiladi", (await r.json()).get("ok"))
+        hppleyer._ochiq_oqim = hppleyer.MAX_DISK
+        r = await cl.post("/api/pleyer", json={"film": "hp1"}, headers={"X-Telegram-Init-Data": init_data(7)})
+        check("jami chegarada u ham band", (await r.json()).get("error") == "band")
+        hppleyer._tola, hppleyer._ochiq_oqim, hppleyer._tg_oqim = asl_tola, 0, 0
         u7 = "/api/pleyer/v/hp1_ru?k=" + j7["key"]
         await (await cl.get(u7)).read()
         await (await cl.get(u7)).read()
@@ -294,7 +300,7 @@ async def amain():
             i = j + 1
     olingan = []
 
-    async def mp4_sanoq(item, start, end):
+    async def mp4_sanoq(item, start, end, par=None):
         olingan.append((start, end))
         async for ch in mp4_chunks(item, start, end):
             yield ch
@@ -336,7 +342,69 @@ async def amain():
     check("yo'qolgani qayta saqlanadi", await hppleyer._kesh_yasa("hp3_uz@hd", n3) is True)
     boshqa = dict(n3, size=n3["size"] + 1)
     check("fayl almashsa (hajmi boshqa) eski qism ishlatilmaydi", hppleyer._kesh_qismlar("hp3_uz@hd", boshqa) == [])
+    # --- Butun fayl serverda (serial qismlari) ---
+    eski_q, hppleyer.TOLA_QISM = hppleyer.TOLA_QISM, 30000
+    check("hali to'liq emas", not hppleyer._tola("hp3_uz@hd", n3))
+    # tomosha boshlangan, o'rtasida diskka yozilib bo'ladi: qolgani diskdan, baytlar aynan
+    d, g = b"", hppleyer._oqim("hp3_uz@hd", n3, 0, len(hev) - 1)
+    yozildi = None
+    async for ch in g:
+        d += ch
+        if len(d) > 5000 and yozildi is None:
+            yozildi = await hppleyer._tola_yasa("hp3_uz@hd", n3)
+            olingan.clear()
+    check("butun fayl diskka yozildi", yozildi is True and hppleyer._tola("hp3_uz@hd", n3))
+    check("tomosha paytida diskka o'tdi, baytlar aynan", d == hev and olingan == [] and hppleyer._tg_oqim == 0)
+    check("to'liq saqlangani Telegram'siz beriladi", await oqi(0, len(hev) - 1) == hev and olingan == []
+          and await oqi(29990, 60010) == hev[29990:60011] and olingan == [])
+    check("mundarija ro'yxat oxirida qoladi", hppleyer._kesh_qismlar("hp3_uz@hd", n3)[-1][0] == moov)
+    check("qayta ishga tushsa qayta olinmaydi", await hppleyer._tola_yasa("hp3_uz@hd", n3) is True and olingan == []
+          and await hppleyer._kesh_yasa("hp3_uz@hd", n3) is False)
+    for f in os.listdir(hppleyer.KESH):
+        if ".30000." in f:
+            os.remove(os.path.join(hppleyer.KESH, f))
+    eski_z, hppleyer.TOLA_ZAXIRA = hppleyer.TOLA_ZAXIRA, 1 << 60
+    check("diskda joy kam - saqlanmaydi", await hppleyer._tola_yasa("hp3_uz@hd", n3) is False)
+    hppleyer.TOLA_ZAXIRA, hppleyer.TOLA_QISM = eski_z, eski_q
     hppleyer.KESH_BOSH = eski_bosh
+
+    # --- Umumiy navbat: 30 tomoshabin birdan so'rasa ham Telegram'ga YUK tadan oshmaydi, uzilsa qayta uriniladi ---
+    hoz, eng, urin = [0], [0], []
+
+    class Mijoz:
+        def iter_download(self, doc, offset, **k):
+            async def g():
+                urin.append(offset)
+                hoz[0] += 1
+                eng[0] = max(eng[0], hoz[0])
+                try:
+                    if offset == 7 and urin.count(7) == 1:
+                        raise ConnectionError("uzildi")
+                    if offset == 9 and urin.count(9) == 1:
+                        await asyncio.sleep(9)
+                    await asyncio.sleep(0.01)
+                    yield bytes([offset]) * 10
+                finally:
+                    hoz[0] -= 1
+            class X:                      # Telethon'dagi kabi: async for + close()
+                def __init__(self):
+                    self.a = g()
+
+                def __aiter__(self):
+                    return self.a
+
+                async def close(self):
+                    await self.a.aclose()
+            return X()
+    asl_msg, asl_kut = hppleyer._message, hppleyer.KUT_T
+
+    async def soxta_msg(c, mid, fresh=False):
+        return type("M", (), {"media": type("D", (), {"document": 1})})
+    hppleyer._message, hppleyer.KUT_T, hppleyer._yuk = soxta_msg, 0.3, None
+    j = await asyncio.gather(*[asl_blok(Mijoz(), {"mid": 1, "size": 100}, i, 10) for i in range(30)])
+    check("bir vaqtda ko'pi bilan YUK ta so'rov, natija to'g'ri", eng[0] == hppleyer.YUK and j == [bytes([i]) * 10 for i in range(30)])
+    check("uzilgan va javobsiz qolgan bo'lak qayta so'raldi", urin.count(7) == 2 and urin.count(9) == 2 and len(urin) == 32)
+    hppleyer._message, hppleyer.KUT_T, hppleyer._yuk = asl_msg, asl_kut, None
 
     # --- Hozir nechta odam ko'ryapti ---
     hppleyer._korayotgan.clear()
