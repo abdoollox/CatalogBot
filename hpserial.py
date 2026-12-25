@@ -132,7 +132,7 @@ def ep_of(text):
     return None
 
 
-RASM_SONI, RASM_V = 8, 1
+RASM_SONI, RASM_V = 8, 2
 _KEY = re.compile(r"^s(\d{1,2})e(\d{1,3})_(uz|ru|en)$")
 
 
@@ -154,7 +154,7 @@ def source(s, e, lang, q=None):
 
 
 def rasm_url(s, e, lang):
-    """Qismning nomi yozilgan rasmi (1280x720, ilova saytida img/serial/s1e1_uz.jpg; tools/serialgen.py): Telegram'dagi
+    """Qismning nomi yozilgan rasmi (ilova saytida img/serial/s1e1_uz.jpg; tools/serialgen.py): Telegram'dagi
     video muqovasi va xabar rasmi (egasi, 2026-12-23). Rasm yangilansa RASM_V ni oshiring - Telegram eskisini eslab qoladi."""
     asos = (_cfg["webapp_url"](lang) if _cfg.get("webapp_url") else "").split("?")[0]
     if s != 1 or not 1 <= e <= RASM_SONI or lang not in LANGS or not asos.startswith("https://"):
