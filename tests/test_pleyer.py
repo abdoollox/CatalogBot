@@ -196,6 +196,13 @@ async def amain():
         check("HEAD: hajm", r.status == 200 and r.headers["Content-Length"] == str(len(FILE)))
         r = await cl.get(u, headers={"Range": "bytes=%d-" % (len(FILE) + 5)})
         check("noto'g'ri oraliq - 416", r.status == 416)
+        r = await cl.get(u + "&n=%d" % len(FILE), headers={"Range": "bytes=0-1"})
+        r2 = await cl.get(u + "&n=%d" % (len(FILE) + 1), headers={"Range": "bytes=0-1"})
+        check("fayl almashgan bo'lsa - 410, o'sha bo'lsa - ochiladi", (r.status, r2.status) == (206, 410))
+        hd42 = {"X-Telegram-Init-Data": init_data(42)}
+        a = [await (await cl.post("/api/pleyer", json={"ping": 1, "v": "hp1_uz~zor@hd", "n": n}, headers=hd42)).json()
+             for n in (len(FILE), len(FILE) + 1)]
+        check("belgi javobida fayl almashgani aytiladi", "almashdi" not in a[0] and a[1].get("almashdi") is True)
         r = await cl.get("/api/pleyer/v/hp1_uz?k=" + key.replace(".", "x", 1))
         check("buzilgan kalit - 403", r.status == 403)
         r = await cl.get("/api/pleyer/v/hp1_uz?k=" + hppleyer.make_key(7))

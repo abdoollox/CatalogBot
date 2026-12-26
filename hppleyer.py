@@ -806,7 +806,10 @@ async def api_info(request):
     if body.get("ping"):
         if body.get("oyn"):
             _korish_belgi(uid, PING_DAQ)
-        return cors(web.json_response({"ok": True, "kor": hozir()}))
+        out = {"ok": True, "kor": hozir()}
+        if body.get("v") and body.get("n") and not _osha(str(body["v"])[:40], body["n"]):
+            out["almashdi"] = True          # fayl yangisiga almashgan - ilova o'sha joydan qayta ochadi
+        return cors(web.json_response(out))
     film = str(body.get("film") or "")[:12]
     if _QISM.match(film) and not hpserial.korinadi(uid):
         return cors(web.json_response({"ok": False, "error": "yopiq"}))
@@ -833,6 +836,12 @@ async def api_info(request):
     }))
 
 
+def _osha(vkey, n):
+    """Ilova ochgan fayl (hajmi n) hozir ham o'shami. Qism qayta yuklansa kaliti bir xil, fayli boshqa bo'ladi."""
+    it = nusxa(vkey)
+    return bool(it) and str(it["size"]) == str(n)
+
+
 async def api_video(request):
     global _ochiq_oqim
     base = {"Access-Control-Allow-Origin": "*",
@@ -848,6 +857,8 @@ async def api_video(request):
     if not item or not item["size"] or (_QISM.match(vkey) and not hpserial.korinadi(uid)):
         return web.Response(status=404, text="nusxa", headers=base)
     size = item["size"]
+    if request.query.get("n") and not _osha(vkey, request.query["n"]):
+        return web.Response(status=410, text="almashdi", headers=base)
     try:
         rng = parse_range(request.headers.get("Range"), size)
     except ValueError:
