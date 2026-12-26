@@ -108,6 +108,8 @@ _E = [
 ]
 
 
+# "Garri Potter 1-2 480p" - fasl-qism (egasi shunday nomlaydi, 2026-12-26). Boshqa hech bir ko'rinish topilmasa.
+_CHIZIQ = re.compile(r"(?<![\d.-])([1-9]\d?)\s?-\s?([1-9]\d?)(?![\d.-])")
 _TESKARI = re.compile(r"(\d{1,3})\s*[-.]?\s*(?:qism|қисм|серия|эпизод)\w*\W+(\d{1,2})\s*[-.]?\s*"
                       r"(?:fasl|mavsum|sezon|фасл|мавсум|сезон)")
 
@@ -129,6 +131,9 @@ def ep_of(text):
         m = rx.search(n)
         if m and 1 <= int(m.group(1)) <= 99:
             return 1, int(m.group(1))
+    m = _CHIZIQ.search(n)
+    if m and int(m.group(1)) <= 20:
+        return int(m.group(1)), int(m.group(2))
     return None
 
 
@@ -401,9 +406,35 @@ async def on_qism_command(message: types.Message):
     if not bolak[2].isdigit():
         await message.answer("Xabar raqami son bo'lishi kerak.")
         return
-    _place({"mid": int(bolak[2]), "name": "", "cap": "", "size": 0, "dur": 0}, p[0], p[1], p[2], "qolda")
+    it = await _guruhdan(message, int(bolak[2]))
+    # Fayl ma'lumoti olinsa - xuddi guruhga tashlangandek: boshqa sifatlari yoniga qo'shiladi, pleyerda ham ochiladi
+    _place(it or {"mid": int(bolak[2]), "name": "", "cap": "", "size": 0, "dur": 0}, p[0], p[1], p[2], "nom" if it else "qolda")
     _save()
-    await message.answer("Bog'landi: %s ← %s-xabar\n\n%s" % (k, bolak[2], table_text()))
+    if it and _cfg.get("tayyorla"):
+        asyncio.create_task(_tayyorla(k))
+    await message.answer("Bog'landi: %s ← %s-xabar\n%s\n\n%s" % (
+        k, bolak[2], "Sifati: %s" % _sifatlar(k) if it else "⚠️ Fayl ma'lumoti olinmadi: yuklab olsa bo'ladi, pleyerda ochilmaydi.", table_text()))
+
+
+async def _guruhdan(message, mid):
+    """Guruhdagi video ma'lumoti (nomi, hajmi, sifati, kaliti). Bot eski xabarni o'qiy olmaydi - so'ragan adminga
+    ovozsiz uzatib, o'sha zahoti o'chiradi. Video bo'lmasa yoki o'tmasa None."""
+    try:
+        m = await _cfg["bot"].forward_message(message.chat.id, _data["group"], mid, disable_notification=True)
+    except Exception as e:
+        logging.warning("Serial: %s-xabar o'qilmadi: %s", mid, e)
+        return None
+    try:
+        await _cfg["bot"].delete_message(message.chat.id, m.message_id)
+    except Exception:
+        pass
+    v = hpfilms._video(m)
+    if v is None:
+        return None
+    it = hpfilms._item(mid, m, v)
+    if m.video and getattr(v, "file_id", None):
+        it["fid"] = v.file_id
+    return it
 
 
 def _in_serial_topic(message):

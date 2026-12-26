@@ -42,8 +42,16 @@ class Req:
 class FakeBot:
     def __init__(self):
         self.sent, self.copied = [], []
+        self.guruh, self.uzatildi, self.ochirildi = {}, [], []
     async def send_message(self, uid, text, **kw):
         self.sent.append((uid, text, kw.get("reply_markup")))
+    async def forward_message(self, chat, dan, mid, **kw):
+        if mid not in self.guruh:
+            raise RuntimeError("message to forward not found")
+        self.uzatildi.append((chat, dan, mid))
+        return self.guruh[mid]
+    async def delete_message(self, chat, mid):
+        self.ochirildi.append((chat, mid))
     async def download(self, fid, destination=None):
         with open(destination, "wb") as f:
             f.write(b"jpg:" + fid.encode())
@@ -76,6 +84,10 @@ async def main():
     check("o'zbekcha kirill", e("Гарри Поттер 1-мавсум 2-қисм") == (1, 2) and e("4-қисм") == (1, 4))
     check("E05", e("HP.E05.2026.2160p.mp4") == (1, 5))
     check("yil va sifat qism emas", e("Harry Potter 2026 1080p.mp4") is None)
+    check("«1-2 480p» -> 1-fasl 2-qism", e("Garri Potter 1-1 480p.mp4\nGarri Potter 1-1 480p.mp4") == (1, 1)
+          and e("Garri Potter 1-2 480p.mp4") == (1, 2) and e("Garri Potter 2 - 10 720p") == (2, 10))
+    check("sana, telefon va oddiy raqam qism emas", e("video 25-12") is None and e("2026-12-26 1080p") is None
+          and e("HP 1-2-3") is None and e("Garri Potter 1") is None and e("1-2-qism") == (1, 2))
     check("bo'sh matn", e("") is None and e(None) is None)
     check("kalit", hpserial.parse_key("S1E3_uz") == (1, 3, "uz") and hpserial.parse_key("hp1_uz") is None)
 
@@ -293,6 +305,38 @@ async def main():
     check("katta fayl, HD yo'q - maslahat", "HD (720p)" in hpserial._cfg["bot"].sent[-1][1])
     hpserial._cfg.pop("tayyorla")
     hpserial._data["elon"] = []
+
+    # --- /qism: fayl ma'lumoti guruhdan olinadi (egasi, 2026-12-26: hajmi noma'lum qism pleyerda ko'rinmasdi) ---
+    esk, hpserial._save = hpserial._save, lambda: None
+    b, javob, tay = hpserial._cfg["bot"], [], []
+
+    async def tayyorla(v):
+        tay.append(v)
+        return []
+
+    class Buyruq:
+        def __init__(self, matn):
+            self.text, self.from_user = matn, types.SimpleNamespace(id=42)
+            self.chat = types.SimpleNamespace(id=42, type="private")
+        async def answer(self, t, **kw):
+            javob.append(t)
+    hpserial._cfg["tayyorla"] = tayyorla
+    hpserial._data["eps"].pop("s1e5_uz", None)
+    x = Msg(501, 7, name="clip 480p.mp4", dur=3709)
+    x.video.file_size, x.video.height, x.video.file_id = 342273388, 388, "FID"
+    b.guruh[70] = x
+    await hpserial.on_qism_command(Buyruq("/qism s1e5_uz 70"))
+    q = hpserial._data["eps"]["s1e5_uz"]
+    check("qo'lda bog'langan qismning hajmi, sifati va kaliti bor", q["mid"] == 70 and list(q["v"]) == ["sd"]
+          and q["size"] == 342273388 and q["dur"] == 3709 and q["fid"] == "FID" and "Sifati" in javob[-1])
+    check("uzatilgan nusxa o'sha zahoti o'chirildi", b.uzatildi == [(42, -100, 70)] and b.ochirildi == [(42, 501)])
+    await asyncio.sleep(0)
+    await hpserial.on_group_video(Msg(71, 7, name="Garri Potter 1-5 720p.mp4", dur=3709))
+    check("keyin tashlangan boshqa sifat yoniga qo'shiladi", sorted(hpserial._data["eps"]["s1e5_uz"]["v"]) == ["hd", "sd"])
+    await hpserial.on_qism_command(Buyruq("/qism s1e6_uz 999"))
+    check("xabar topilmasa - avvalgidek bog'lanadi, ogohlantiradi", hpserial._data["eps"]["s1e6_uz"]["by"] == "qolda" and "⚠️" in javob[-1])
+    hpserial._cfg.pop("tayyorla")
+    hpserial._save = esk
 
     hpserial._data.update({"eps": {}, "ochiq": False})
     hpserial.load()
