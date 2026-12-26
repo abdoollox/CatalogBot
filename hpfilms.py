@@ -39,6 +39,7 @@ import json
 import logging
 import os
 import re
+from urllib.parse import unquote
 
 from aiogram import types
 from aiogram.filters import Command
@@ -245,9 +246,14 @@ def _video(m):
     return None
 
 
+def _toza(t):
+    """Brauzerdan yuklangan faylda bo'sh joy "%20" bo'lib qoladi ("Garri%20Potter%201-1%201080p") - raqamlar yopishib ketadi."""
+    return unquote(t) if t and re.search(r"%[0-9A-Fa-f]{2}", t) else (t or "")
+
+
 def _item(mid, m, v):
-    return {"mid": mid, "name": getattr(v, "file_name", None) or "",
-            "cap": (m.caption or "")[:300], "size": int(getattr(v, "file_size", 0) or 0),
+    return {"mid": mid, "name": _toza(getattr(v, "file_name", None)),
+            "cap": _toza(m.caption)[:300], "size": int(getattr(v, "file_size", 0) or 0),
             "dur": int(getattr(v, "duration", 0) or 0), "h": int(getattr(v, "height", 0) or 0)}
 
 

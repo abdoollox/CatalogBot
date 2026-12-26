@@ -88,6 +88,13 @@ async def main():
           and e("Garri Potter 1-2 480p.mp4") == (1, 2) and e("Garri Potter 2 - 10 720p") == (2, 10))
     check("sana, telefon va oddiy raqam qism emas", e("video 25-12") is None and e("2026-12-26 1080p") is None
           and e("HP 1-2-3") is None and e("Garri Potter 1") is None and e("1-2-qism") == (1, 2))
+    x = Msg(1, 7, name="Garri%20Potter%201-1%201080p.mp4", cap="Garri%20Potter%201-1%201080p.mp4")
+    it = hpserial.hpfilms._item(1, x, x.video)
+    check("«%20» bilan kelgan nom", it["name"] == "Garri Potter 1-1 1080p.mp4" and e("%s\n%s" % (it["name"], it["cap"])) == (1, 1)
+          and hpserial.hpfilms._toza("100% Potter") == "100% Potter" and hpserial.hpfilms._toza(None) == "")
+    sf = lambda h, n="": hpserial._sifat({"h": h, "name": n})
+    check("keng kadrli video sifati", (sf(872), sf(582), sf(388), sf(1080), sf(2160), sf(0)) == ("1080p", "720p", "480p", "1080p", "2160p", None))
+    check("dublyaj kartada faqat o'zbekchada", "AlfaPlay" in hpserial.caption(1, 1, "uz") and "AlfaPlay" not in hpserial.caption(1, 1, "ru"))
     check("bo'sh matn", e("") is None and e(None) is None)
     check("kalit", hpserial.parse_key("S1E3_uz") == (1, 3, "uz") and hpserial.parse_key("hp1_uz") is None)
 
@@ -178,8 +185,7 @@ async def main():
     check("sinovda faqat admin ulasha oladi", hpserial.inline_result("sr_s1e2_uz", 5) is None
           and hpserial.inline_result("sr_s1e2_uz", 42) is not None)
     hpserial._data["ochiq"] = True
-    check("sifat balandlikdan", hpserial._sifat(2160) == "2160p" and hpserial._sifat(720) == "720p"
-          and hpserial._sifat(0) is None)
+    check("sifat balandlikdan (720 - oddiy kadr)", hpserial._sifat({"h": 720}) == "720p" and hpserial._sifat({}) is None)
     r = await hpserial.api_send(Req({"s": 1, "e": 2, "lang": "uz"}, init="5"))
     check("ketma-ket bosish - slow", json.loads(r.body)["error"] == "slow")
     r = await hpserial.api_send(Req({"s": 1, "e": 9, "lang": "uz"}, init="6"))

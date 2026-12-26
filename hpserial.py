@@ -138,6 +138,7 @@ def ep_of(text):
 
 
 RASM_SONI, RASM_V = 8, 2
+DUBLYAJ = {"uz": "AlfaPlay"}       # serial ovozi kimniki: ilovada va Telegram kartasida (egasi, 2026-12-26)
 _KEY = re.compile(r"^s(\d{1,2})e(\d{1,3})_(uz|ru|en)$")
 
 
@@ -215,7 +216,7 @@ def public_list(uid=None):
         if not p:
             continue
         out.append({"s": p[0], "e": p[1], "lang": p[2], "dur": int(it.get("dur") or 0),
-                    "at": int(it.get("at") or 0)})
+                    "at": int(it.get("at") or 0), "dub": DUBLYAJ.get(p[2], "")})
     out.sort(key=lambda x: (x["s"], x["e"], x["lang"]))
     return out
 
@@ -597,9 +598,11 @@ KARTA = {
 APP_LINK = "https://t.me/garripotterkinobot/catalog?startapp=serial"
 
 
-def _sifat(h):
-    """Video balandligidan sifat yozuvi ("1080p"). Noma'lum bo'lsa None."""
-    h = int(h or 0)
+def _sifat(it):
+    """Sifat yozuvi ("1080p"): keng kadrli videoda balandlik kichik (1920x872, 854x388) - filmlardagi qoida bilan. Noma'lum - None."""
+    h = int(it.get("h") or 0)
+    if 0 < h < 1200:
+        return {"fhd": "1080p", "hd": "720p", "sd": "480p"}[hpfilms.quality_of(it)]
     for chegara, nom in ((1800, "2160p"), (900, "1080p"), (600, "720p"), (400, "480p")):
         if h >= chegara:
             return nom
@@ -617,10 +620,10 @@ def caption(s, e, lang, q=None):
     if daq:
         lines.append("%s %s: %s" % (emoji.tag("vaqt"), k["vaqt"],
                                     k["soat"] % divmod(daq, 60) if daq >= 60 else k["daq"] % daq))
-    sifat = _sifat(it.get("h"))
+    sifat = _sifat(it)
     if sifat:
         lines.append("%s %s: %s" % (emoji.tag("sifat"), k["sifat"], sifat))
-    lines.append("%s %s: %s" % (emoji.tag("til"), k["til"], k["tilnom"]))
+    lines.append("%s %s: %s%s" % (emoji.tag("til"), k["til"], k["tilnom"], " · %s" % DUBLYAJ[lang] if lang in DUBLYAJ else ""))
     lines += ["", '%s <b><a href="%s">%s</a></b>' % (emoji.tag("tasdiq"), APP_LINK, brand)]
     return "\n".join(lines)
 
