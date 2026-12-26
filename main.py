@@ -2668,7 +2668,7 @@ async def api_wallet(request):
             return _cors(web.json_response({"ok": not xato, "error": xato, "wallet": holat}))
 
         if amal == "ticket":
-            holat, xato = await hpcup.give_ticket(uid)
+            holat, xato = await hpcup.give_ticket(uid, body.get("item") == "wand")
             if not xato and uid > 0:
                 await log_user_action(_WebUser(user), "onb_ticket")
             return _cors(web.json_response({"ok": not xato, "error": xato, "wallet": holat}))

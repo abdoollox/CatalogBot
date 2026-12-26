@@ -3286,14 +3286,31 @@ async def buy(user_id, item):
     return await asyncio.to_thread(_do)
 
 
-async def give_ticket(user_id):
-    """Hagrid biletni beradi (bepul). Xaridlar tugagan bo'lishi kerak."""
+async def give_ticket(user_id, qolida=False):
+    """Hagrid biletni beradi (bepul). Xaridlar tugagan bo'lishi kerak.
+
+    Tayoqcha tanlanganda ilova xaridni bir marta yuboradi. O'sha so'rov yo'lda yo'qolsa (yoki
+    tayoqcha Gringottsdan oldin olingan bo'lsa) wand_at bo'sh qolib, odam platformada to'xtab
+    qolardi (2026-12-26: 18 kishi). Tayoqchasi borligi ma'lum bo'lsa - ilova aytsa (`qolida`)
+    yoki hodisasi yozilgan bo'lsa - xarid shu yerda yozib qo'yiladi."""
     def _do():
         conn = _connect()
         try:
             _touch_user(conn, user_id)
             row = _wallet_row(conn, user_id)
-            if not row or not row["wand_at"]:
+            if row and not row["wand_at"]:
+                if not (qolida or conn.execute(
+                        "SELECT 1 FROM events WHERE user_id=? AND payload LIKE 'wand_%' LIMIT 1",
+                        (int(user_id),)).fetchone()):
+                    return _wallet_out(row), "tayoqcha"
+                t = _utc_iso(now_tk())
+                pul = int(row["galleons"] or 0) + (0 if row["vault_at"] else START_GALLEONS)
+                conn.execute(
+                    "UPDATE users SET galleons=?, vault_at=COALESCE(vault_at, ?), wand_at=? WHERE user_id=?",
+                    (max(0, pul - WAND_PRICE), t, t, int(user_id)))
+                conn.commit()
+                row = _wallet_row(conn, user_id)
+            if not row:
                 return _wallet_out(row), "tayoqcha"
             if row["ticket_at"]:
                 return _wallet_out(row), None
