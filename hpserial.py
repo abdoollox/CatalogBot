@@ -448,6 +448,32 @@ def _in_serial_photo(message):
     return _in_serial_topic(message) and _photo(message) is not None
 
 
+def _nusxa_nomi(q):
+    return {"fhd": "Full HD (1080p)", "hd": "HD (720p)", "sd": "SD (480p)"}[q]
+
+
+def _hajm(it):
+    """Telegram ko'rsatadigan hajm bilan bir xil (1 MB = 1024 KB)."""
+    return "%d MB" % round((it.get("size") or 0) / 1048576) if it.get("size") else "hajmi noma'lum"
+
+
+def qabul_matni(s, e, lang, it, yangi=False):
+    """Adminga: aynan QAYSI fayl keldi va shu qismda hozir qaysi nusxalar turibdi (egasi, 2026-12-26:
+    uch sifat ketma-ket tashlanganda xabarlar bir xil ko'rinardi, to'g'ri bog'langanini ajratib bo'lmasdi)."""
+    v = _data["eps"].get(key(s, e, lang), {}).get("v") or {}
+    q = next((x for x in v if v[x].get("mid") == it["mid"]), None)
+    daq = int(round((it.get("dur") or 0) / 60))
+    out = ["📺 %d-fasl %d-qism · %s%s" % (s, e, KARTA[lang]["tilnom"], " · yangi qism" if yangi else ""),
+           "✅ %s qabul qilindi" % _nusxa_nomi(q) if q else "⚠️ Bu fayl olinmadi, avvalgisi qoldi",
+           "Fayl: %s" % (it.get("name") or it.get("cap", "")[:60] or "nomsiz"),
+           _hajm(it) + (" · %d daqiqa" % daq if daq else "")]
+    if v:
+        out += ["", "Hozir ilovada:"]
+        out += ["%s %s · %s · %s-xabar" % ("👉" if x == q else "—", _nusxa_nomi(x), _hajm(v[x]), v[x].get("mid"))
+                for x in hpfilms.QUALITIES if x in v]
+    return "\n".join(out)
+
+
 async def on_group_video(message: types.Message):
     """Serial mavzusiga video tashlandi - qism o'zi taniladi."""
     v = hpfilms._video(message)
@@ -466,14 +492,13 @@ async def on_group_video(message: types.Message):
     yangi = _place(it, se[0], se[1], lang, "nom")
     _save()
     k = key(se[0], se[1], lang)
-    matn = "📺 %d-fasl %d-qism (%s) %s ← %d-xabar\nSifati: %s" % (
-        se[0], se[1], lang, "bog'landi" if yangi else "yangilandi", it["mid"], _sifatlar(k) or "—")
+    matn = qabul_matni(se[0], se[1], lang, it, yangi)
     if _cfg.get("tayyorla"):
         asyncio.create_task(_tayyorla(k))
     if not _data.get("ochiq"):
-        await _tell(matn + "\nRejim: sinov — ilovada faqat adminlar ko'radi. Ochish: /serial ochiq")
+        await _tell(matn + "\n\nRejim: sinov — ilovada faqat adminlar ko'radi. Ochish: /serial ochiq")
     elif k not in _data["elon"]:
-        await _tell(matn + "\nIlovada ko'rinadi. Shu tildagi hamma qismni tashlab bo'lgach tugmani bosing - "
+        await _tell(matn + "\n\nShu tildagi hamma qismni tashlab bo'lgach tugmani bosing - "
                     "bitta xabarda aytiladi, xabar faqat shu tildagilarga boradi.\nHali xabar berilmagan: " + _kutish_matni(kutayotgan()), _elon_tugma())
     else:
         await _tell(matn)

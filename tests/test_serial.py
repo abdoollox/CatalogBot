@@ -339,6 +339,13 @@ async def main():
     await asyncio.sleep(0)
     await hpserial.on_group_video(Msg(71, 7, name="Garri Potter 1-5 720p.mp4", dur=3709))
     check("keyin tashlangan boshqa sifat yoniga qo'shiladi", sorted(hpserial._data["eps"]["s1e5_uz"]["v"]) == ["hd", "sd"])
+    m = b.sent[-1][1]
+    check("xabarda aynan kelgan sifat va fayl nomi yozilgan", "✅ HD (720p) qabul qilindi" in m and "Garri Potter 1-5 720p.mp4" in m)
+    check("shu qismning hamma nusxalari xabar raqami bilan", "👉 HD (720p)" in m and "71-xabar" in m
+          and "— SD (480p) · 326 MB · 70-xabar" in m)
+    await hpserial.on_group_video(Msg(72, 7, name="Garri Potter 1-5 480p.mp4", dur=3709))
+    m = b.sent[-1][1]
+    check("sifat almashsa eski xabar raqami ketadi", "👉 SD (480p)" in m and "72-xabar" in m and "70-xabar" not in m)
     await hpserial.on_qism_command(Buyruq("/qism s1e6_uz 999"))
     check("xabar topilmasa - avvalgidek bog'lanadi, ogohlantiradi", hpserial._data["eps"]["s1e6_uz"]["by"] == "qolda" and "⚠️" in javob[-1])
     hpserial._cfg.pop("tayyorla")
