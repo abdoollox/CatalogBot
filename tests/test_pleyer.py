@@ -355,6 +355,8 @@ async def amain():
             olingan.clear()
     check("butun fayl diskka yozildi", yozildi is True and hppleyer._tola("hp3_uz@hd", n3))
     check("tomosha paytida diskka o'tdi, baytlar aynan", d == hev and olingan == [] and hppleyer._tg_oqim == 0)
+    vd = {v["v"]: v.get("disk") for v in hppleyer.versions("hp3")}
+    check("nusxalarda «serverda tayyor» belgisi", vd == {"hp3_uz": None, "hp3_uz@hd": True})
     check("to'liq saqlangani Telegram'siz beriladi", await oqi(0, len(hev) - 1) == hev and olingan == []
           and await oqi(29990, 60010) == hev[29990:60011] and olingan == [])
     check("mundarija ro'yxat oxirida qoladi", hppleyer._kesh_qismlar("hp3_uz@hd", n3)[-1][0] == moov)

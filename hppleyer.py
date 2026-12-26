@@ -62,10 +62,10 @@ YUK = 8                           # Telegram'dan BIR VAQTDA olinadigan bo'laklar
                                   # 20 soniyada uzgan, yuklangani behuda ketib, HAMMA film qotgan
 KUT_T = 25                        # soniya: bo'lak shuncha vaqtda kelmasa qayta so'raladi
 MAX_TG = 20                       # Telegram'dan olayotgan oqimlar shundan oshsa yangi tomosha "band" (diskdagilar kirmaydi)
-MAX_DISK = 60                     # to'liq saqlangan (diskdagi) nusxa uchun jami oqimlar chegarasi
+MAX_DISK = 110                    # to'liq saqlangan (diskdagi) nusxa uchun jami oqimlar chegarasi
 TOLA = ("hp1_uz@hd",)             # serial qismlaridan (MP4) tashqari serverda TO'LIQ saqlanadigan nusxalar
 TOLA_QISM = 64 * 1024 * 1024      # to'liq saqlash shunday bo'laklarda: tayyor bo'lagi darrov ishlatiladi
-TOLA_ZAXIRA = 2560 * 1024 * 1024  # diskda kamida shuncha bo'sh joy qolsin
+TOLA_ZAXIRA = 1300 * 1024 * 1024  # (2026-12-26 gacha 2,5 GB edi - o'zbekcha Full HD sig'masdi) diskda kamida shuncha bo'sh joy qolsin
 
 KESH_BOSH = 2 * 1024 * 1024       # har fayl boshidan shuncha saqlanadi
 KESH_MOOV_MAX = 40 * 1024 * 1024  # bundan katta mundarija saqlanmaydi
@@ -259,6 +259,8 @@ def versions(film):
                 if it:
                     v = {"v": k, "lang": lang, "dub": dub or "", "q": q,
                          "size": it["size"], "dur": it["dur"], "mime": it["mime"]}
+                    if _tola(k, it):
+                        v["disk"] = True      # serverda to'liq tayyor: tez keladi - ilova birinchi shuni ochadi (plPickQ)
                     m = _meta.get(k)
                     if m and m.get("s") == it["size"]:
                         v["codec"] = m.get("c", "")
@@ -818,7 +820,7 @@ async def api_info(request):
         except Exception as e:
             logging.warning("Pleyer: a'zolik tekshirilmadi: %s", e)
     vs = versions(film)
-    diskda = any(_tola(v["v"], nusxa(v["v"])) for v in vs)
+    diskda = any(v.get("disk") for v in vs)
     if _ochiq_oqim >= MAX_DISK or (not diskda and _tg_oqim >= MAX_TG):
         # Nusxalar ro'yxati baribir boradi: shu yerda ko'rib bo'lmasa ham, filmni Telegram'ga olsa bo'ladi
         logging.warning("Pleyer: band (%d oqim, %d Telegram'dan)", _ochiq_oqim, _tg_oqim)
