@@ -377,6 +377,47 @@ async def amain():
     hppleyer.TOLA_ZAXIRA, hppleyer.TOLA_QISM = eski_z, eski_q
     hppleyer.KESH_BOSH = eski_bosh
 
+    # --- Alohida ulanishlar: hammasi ishlatiladi, sekini almashtiriladi (2026-12-26) ---
+    ochildi = []
+
+    class Ulanish:
+        def __init__(self, kechik):
+            self.kechik, self.n, self.yopildi, self.navbat = kechik, 0, False, asyncio.Lock()
+
+        async def send(self, req):
+            self.n += 1
+            async with self.navbat:                  # tezligi belgilangan: so'rovlar shu ulanishda navbat bilan
+                await asyncio.sleep(self.kechik)
+            return types_.SimpleNamespace(bytes=KATTA[req.offset:req.offset + req.limit])
+
+        async def disconnect(self):
+            self.yopildi = True
+
+    async def soxta_och(c):
+        ochildi.append(Ulanish(0.2 if len(ochildi) == 0 else 0.01))       # birinchisi "yomon yo'l"
+        return ochildi[-1]
+    import types as types_
+    asl = hppleyer._yol_och, hppleyer.YOL_OYNA, hppleyer.YOL_HAJM
+    hppleyer._yol_och, hppleyer.YOL_OYNA, hppleyer.YOL_HAJM = soxta_och, 0.3, 2 * 1024 * 1024
+    mij = types_.SimpleNamespace(session=types_.SimpleNamespace(dc_id=2))
+    doc = types_.SimpleNamespace(id=1, access_hash=1, file_reference=b"", dc_id=2)
+    ok = True
+    for _ in range(12):
+        j = await asyncio.gather(*[hppleyer._yoldan(mij, doc, o * hppleyer.BLOK, hppleyer.BLOK) for o in range(6)])
+        ok = ok and b"".join(j) == KATTA
+    check("bir nechta ulanishdan olingan fayl aynan to'g'ri", ok)
+    check("sekin ulanish yangisiga almashdi, qolganlari turibdi",
+          len(ochildi) == 4 and ochildi[0] not in [y.s for y in hppleyer._yollar] and len(hppleyer._yollar) == 3)
+    check("tez ulanishlar ko'proq ishlagan", ochildi[0].n * 3 < ochildi[1].n)
+    doc.dc_id = 4
+    check("boshqa markazdagi fayl yoki notekis joy - avvalgi yo'l bilan", await hppleyer._yoldan(mij, doc, 0, 10) is None)
+    doc.dc_id = 2
+    check("notekis joy ham", await hppleyer._yoldan(mij, doc, 5, 10) is None)
+    hppleyer._yollar_yop()
+    await asyncio.sleep(0.01)
+    check("yopilganda hammasi uziladi", all(x.yopildi for x in ochildi))
+    hppleyer._yol_och, hppleyer.YOL_OYNA, hppleyer.YOL_HAJM = asl
+
     # --- Umumiy navbat: 30 tomoshabin birdan so'rasa ham Telegram'ga YUK tadan oshmaydi, uzilsa qayta uriniladi ---
     hoz, eng, urin = [0], [0], []
 

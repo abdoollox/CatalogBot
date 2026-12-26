@@ -31,6 +31,7 @@ TRAFIK: har tomosha serverdan o'tadi - kunlik hisob /data/pleyer_stat.json da (/
 """
 
 import asyncio
+import copy
 import hashlib
 import hmac
 import json
@@ -60,6 +61,10 @@ STAT_KUN = 30                     # statistika necha kun saqlanadi
 YUK = 8                           # Telegram'dan BIR VAQTDA olinadigan bo'laklar (hamma tomoshabinga umumiy navbat). 2026-12-25:
                                   # chegara yo'q edi - serial kuni 100 dan ortiq so'rov birdan ketib, Telegram ulanishni har
                                   # 20 soniyada uzgan, yuklangani behuda ketib, HAMMA film qotgan
+YOLLAR = 3                        # video uchun Telegram'ga nechta alohida ulanish (_Yol). 2026-12-26: hammasi bittasidan o'tardi, u
+                                  # "yomon yo'l"ga tushib 0,6 MB/s ga tushgan (yangi ochilgani 3,3 berdi) - hamma film qotgan
+YOL_OYNA = 8                      # ulanish tezligi shuncha band soniyada yoki
+YOL_HAJM = 12 * 1024 * 1024       # shuncha hajmdan keyin baholanadi
 KUT_T = 25                        # soniya: bo'lak shuncha vaqtda kelmasa qayta so'raladi
 MAX_TG = 20                       # Telegram'dan olayotgan oqimlar shundan oshsa yangi tomosha "band" (diskdagilar kirmaydi)
 MAX_DISK = 110                    # to'liq saqlangan (diskdagi) nusxa uchun jami oqimlar chegarasi
@@ -299,6 +304,7 @@ async def _get_client():
 async def _reset_client():
     global _client, _peer
     c, _client, _peer = _client, None, None
+    _yollar_yop()
     _msgs.clear()
     if c is not None:
         try:
@@ -337,10 +343,142 @@ def _par():
     return PARALLEL if n <= 4 else 2 if n <= 10 else 1
 
 
+# --- VIDEO UCHUN ALOHIDA ULANISHLAR ---
+
+class _Yol:
+    """Telegram'ga bitta ulanish: qancha band va qanchalik tez ekani o'lchab boriladi."""
+    def __init__(self, s):
+        self.s, self.tur, self.tez = s, 0, None         # ulanish; hozirgi so'rovlar; bayt/soniya (hali noma'lum - None)
+        self.bayt, self.band, self.bosh = 0, 0.0, 0.0
+
+
+_yollar, _yol_c, _yol_qulf, _yol_t = [], None, None, 0.0
+
+
+async def _yol_och(c):
+    """Botning o'sha kaliti bilan yana bitta ulanish (Telegram ilovalari ham fayl uchun shunday qiladi)."""
+    from telethon import functions
+    from telethon.network import MTProtoSender
+    from telethon.tl.alltlobjects import LAYER
+    dc = await c._get_dc(c.session.dc_id)
+    s = MTProtoSender(c.session.auth_key, loggers=c._log)
+    await s.connect(c._connection(dc.ip_address, dc.port, dc.id, loggers=c._log, proxy=c._proxy, local_addr=c._local_addr))
+    salom = copy.copy(c._init_request)
+    salom.query = functions.help.GetConfigRequest()
+    await s.send(functions.InvokeWithLayerRequest(LAYER, salom))
+    return s
+
+
+async def _yol_yop(y):
+    """Ro'yxatdan chiqqan ulanish: boshlangan so'rovlari tugagach yopiladi."""
+    for _ in range(KUT_T):
+        if y.tur <= 0:
+            break
+        await asyncio.sleep(1)
+    try:
+        await y.s.disconnect()
+    except Exception:
+        pass
+
+
+def _yol_chiqar(y, sabab):
+    if y in _yollar:
+        _yollar.remove(y)
+        logging.info("Pleyer: ulanish almashtirildi (%s)", sabab)
+        asyncio.ensure_future(_yol_yop(y))
+
+
+def _yollar_yop():
+    global _yol_c
+    _yol_c = None
+    for y in list(_yollar):
+        _yol_chiqar(y, "qayta ulanish")
+
+
+async def _yol_ol(c):
+    """Eng tez javob beradigan ulanish. Ochib bo'lmasa None (asosiy ulanishdan olinadi)."""
+    global _yol_qulf, _yol_c, _yol_t
+    if _yol_qulf is None:
+        _yol_qulf = asyncio.Lock()
+    if _yol_c is not c or len(_yollar) < YOLLAR:
+        async with _yol_qulf:
+            if _yol_c is not c:
+                _yollar_yop()
+                _yol_c = c
+            if len(_yollar) < YOLLAR and time.time() - _yol_t > 5:       # ochilmasa har so'rovda urinmaymiz
+                try:
+                    while len(_yollar) < YOLLAR:
+                        _yollar.append(_Yol(await asyncio.wait_for(_yol_och(c), 10)))
+                except Exception as e:
+                    _yol_t = time.time()
+                    logging.warning("Pleyer: yangi ulanish ochilmadi: %s: %s", type(e).__name__, e)
+    return min(_yollar, key=lambda y: (y.tur + 1) / (y.tez or 1500000), default=None)
+
+
+def _yol_baho(y):
+    """Oyna tugagach: ulanish boshqalaridan ancha sekin (yoki umuman o'lik) bo'lsa - yangisiga almashadi."""
+    if (y.band < YOL_OYNA and y.bayt < YOL_HAJM) or y.band <= 0:
+        return
+    y.tez, y.bayt, y.band = y.bayt / y.band, 0, 0.0
+    eng = max(x.tez or 0 for x in _yollar + [y])
+    for x in list(_yollar):             # hammasi: sekini kam so'raladi, o'zi qayta baholanguncha uzoq turib qolardi
+        if x.tez and x.tez < max(eng * 0.4, 200 * 1024):
+            _yol_chiqar(x, "sekin: %d KB/s, eng tezi %d" % (x.tez / 1024, eng / 1024))
+
+
+async def _yol_sorov(y, req):
+    if not y.tur:
+        y.bosh = time.monotonic()
+    y.tur += 1
+    try:
+        r = await y.s.send(req)
+        y.bayt += len(getattr(r, "bytes", b""))
+        return r
+    finally:
+        y.tur -= 1
+        hozirgi = time.monotonic()
+        y.band += hozirgi - y.bosh
+        y.bosh = hozirgi
+        _yol_baho(y)
+
+
+async def _yoldan(c, doc, off, n):
+    """[off, off+n) alohida ulanishdan. None - bu fayl uchun bo'lmaydi (boshqa markazda, notekis joy), avvalgi yo'l ishlatiladi."""
+    if off % REQ or not getattr(c, "session", None) or getattr(doc, "dc_id", None) != c.session.dc_id:
+        return None
+    from telethon import errors, functions, types as tt
+    joy = tt.InputDocumentFileLocation(doc.id, doc.access_hash, doc.file_reference, "")
+    out, sabr = bytearray(), 1
+    while len(out) < n:
+        y = await _yol_ol(c)
+        if y is None:
+            return None
+        try:
+            r = await _yol_sorov(y, functions.upload.GetFileRequest(joy, offset=off + len(out), limit=REQ))
+        except errors.FloodWaitError as e:
+            if not sabr or e.seconds > 15:
+                raise
+            sabr = 0
+            await asyncio.sleep(e.seconds)
+            continue
+        except (ConnectionError, OSError) as e:
+            _yol_chiqar(y, type(e).__name__)
+            raise
+        if not hasattr(r, "bytes"):
+            return None
+        out += r.bytes
+        if len(r.bytes) < REQ:
+            break
+    return bytes(out[:n])
+
+
 async def _blok_ol(c, item, off, n, fresh):
     msg = await _message(c, item["mid"], fresh=fresh)
     if msg is None:
         raise LookupError("xabar topilmadi")
+    data = await _yoldan(c, msg.media.document, off, n)
+    if data is not None:
+        return data
     out = bytearray()
     it = c.iter_download(msg.media.document, offset=off, request_size=REQ,
                          limit=(n + REQ - 1) // REQ, file_size=item["size"] or None)
