@@ -70,15 +70,15 @@ async def amain():
     check("hajm doim MB da", main.hajm_matni(3 * 1024 ** 3, "uz") == "3072 MB" and main.hajm_matni(1288490188, "en") == "1229 MB"
           and main.hajm_matni(0, "uz") == "")
     kb = main.sifat_tugmalari("hp1", "uz", "b").inline_keyboard
-    check("tepada dublyaj qatori doim bor (ZO'R TV - tez orada)", [b.text for r in kb[:2] for b in r] == ["● MY5 TV", "🔒 ZO'R TV", "🔒 Yoshlar TV", "🔒 NTT TV"])
-    kb = kb[2:]
+    check("tepada dublyaj qatori doim bor (ZO'R TV - tez orada)", [b.text for b in kb[0]] == ["● MY5 TV", "🔒 ZO'R TV", "🔒 Yoshlar TV"])
+    kb = kb[1:]
     check("uch sifat tugmasi: ikkitasi bor, SD qulflangan", [b[0].text for b in kb][:2] == ["Full HD · 3072 MB", "HD · 1229 MB"]
           and len(kb) == 3 and kb[2][0].text.startswith("🔒 SD") and kb[2][0].callback_data == "sf:hp1:uz:sd:x"
           and kb[1][0].callback_data == "sf:hp1:uz:hd:b:my5")
     kz = main.sifat_tugmalari("hp1", "uz", "b", "zor").inline_keyboard
-    check("fayli yo'q dublyaj tanlansa - hamma sifat qulflangan", [b.text for r in kz[:2] for b in r] == ["MY5 TV", "● 🔒 ZO'R TV", "🔒 Yoshlar TV", "🔒 NTT TV"]
-          and all(r[0].text.startswith("🔒") and r[0].callback_data.endswith(":x") for r in kz[2:]) and len(kz) == 5)
-    kb = main.sifat_tugmalari("hp2", "uz", "w").inline_keyboard[2:]
+    check("fayli yo'q dublyaj tanlansa - hamma sifat qulflangan", [b.text for b in kz[0]] == ["MY5 TV", "● 🔒 ZO'R TV", "🔒 Yoshlar TV"]
+          and all(r[0].text.startswith("🔒") and r[0].callback_data.endswith(":x") for r in kz[1:]) and len(kz) == 4)
+    kb = main.sifat_tugmalari("hp2", "uz", "w").inline_keyboard[1:]
     check("yo'q sifat qulflangan", kb[0][0].text.startswith("🔒 Full HD") and kb[0][0].callback_data.endswith(":x")
           and kb[1][0].callback_data == "sf:hp2:uz:hd:w:my5")
     cap = main.share_caption("hp1", main.catalog.FILMS["hp1"], "uz", 5, "hd")
@@ -164,7 +164,7 @@ async def amain():
           and hpfilms.film_of("Fantastik maxluqlar 1 (NTT TV)(720p).mp4") == "fb1")
     check("izohdan ham taniladi", d(V(1, "film.mp4", 1, cap="ZO‘R TV dublyaji")) == "zor")
     check("fayli bor dublyaj bitta; ruschada dublyaj qatori yo'q", hpfilms.dubs("hp1", "uz") == ["my5"] and hpfilms.dubs("hp1", "ru") == []
-          and len(main.sifat_tugmalari("hp1", "uz", "b").inline_keyboard) == 5
+          and len(main.sifat_tugmalari("hp1", "uz", "b").inline_keyboard) == 4
           and all(len(r) == 1 for r in main.sifat_tugmalari("hp1", "ru", "b").inline_keyboard))
     hpfilms._place(V(40, "Garri Potter va Hikmatlar Toshi (2001)(ZO'R TV)(1080p).mp4", 2 * 1024 ** 3), "hp1", "uz", "nom")
     hpfilms._place(V(41, "Garri Potter va Hikmatlar Toshi (2001)(ZO'R TV)(480p).mp4", 400 * 1024 ** 2), "hp1", "uz", "nom")
@@ -177,13 +177,13 @@ async def amain():
           and "fhd" in hpfilms.public_map()["hp1_uz"])
     hpfilms._place(V(42, "Garri Potter va Hikmatlar Toshi (2001)(NTT TV)(1080p).mp4", 7), "hp2", "uz", "nom")
     check("NTT TV fayli MY5 TV o'rnini egallamaydi", hpfilms.source("hp2", "uz", "hd") == (-1, 30) and hpfilms.source("hp2", "uz", "fhd", "ntt") == (-1, 42)
-          and hpfilms.source("hp2", "uz", "fhd", "my5") is None and hpfilms.public_map()["hp2_uz~ntt"] == {"fhd": 7})
+          and hpfilms.source("hp2", "uz", "fhd", "my5") is None and "ntt" not in hpfilms.DUBS and hpfilms.dubs("hp2", "uz") == ["my5"])
     kb = main.sifat_tugmalari("hp1", "uz", "b").inline_keyboard
-    check("tepada dublyaj tanlovi, asosiysi tanlangan", [b.text for r in kb[:2] for b in r] == ["● MY5 TV", "ZO'R TV", "🔒 Yoshlar TV", "🔒 NTT TV"]
-          and kb[0][1].callback_data == "db:hp1:uz:zor:b" and kb[2][0].callback_data == "sf:hp1:uz:fhd:b:my5" and len(kb) == 5)
+    check("tepada dublyaj tanlovi, asosiysi tanlangan", [b.text for b in kb[0]] == ["● MY5 TV", "ZO'R TV", "🔒 Yoshlar TV"]
+          and kb[0][1].callback_data == "db:hp1:uz:zor:b" and kb[1][0].callback_data == "sf:hp1:uz:fhd:b:my5" and len(kb) == 4)
     kb = main.sifat_tugmalari("hp1", "uz", "w", "zor").inline_keyboard
-    check("ZO'R TV tanlansa - uning sifatlari, yo'g'i qulflangan", [b.text for r in kb[:2] for b in r] == ["MY5 TV", "● ZO'R TV", "🔒 Yoshlar TV", "🔒 NTT TV"]
-          and kb[2][0].callback_data == "sf:hp1:uz:fhd:w:zor" and kb[3][0].text.startswith("🔒 HD") and kb[4][0].callback_data == "sf:hp1:uz:sd:w:zor")
+    check("ZO'R TV tanlansa - uning sifatlari, yo'g'i qulflangan", [b.text for b in kb[0]] == ["MY5 TV", "● ZO'R TV", "🔒 Yoshlar TV"]
+          and kb[1][0].callback_data == "sf:hp1:uz:fhd:w:zor" and kb[2][0].text.startswith("🔒 HD") and kb[3][0].callback_data == "sf:hp1:uz:sd:w:zor")
     del sent[:]
     eski = main.bot
     main.bot = FakeBot()
