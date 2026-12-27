@@ -578,7 +578,7 @@ async def on_group_video(message: types.Message):
     _data["seen"][str(it["mid"])] = it
     if _skip(it):
         _save()
-        await _tell("🎬 4K, qismli yoki boshqa versiyadagi video saqlandi — botda hozircha ishlatilmaydi, paneldagi «Arxiv»da ko'rinadi: %d-xabar (%s)"
+        await _tell("🎬 4K, qismli yoki boshqa versiyadagi video saqlandi — botda hozircha ishlatilmaydi, paneldagi «Kolleksiya»da ko'rinadi: %d-xabar (%s)"
                     % (it["mid"], it["name"]))
         return
     if film and topic_lang and _place(it, film, topic_lang, "nom"):
