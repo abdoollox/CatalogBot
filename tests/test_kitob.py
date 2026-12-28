@@ -4,6 +4,7 @@ Ishga tushirish (CatalogBot papkasida):  python tests/run_all.py
 """
 import asyncio
 import json
+import time
 import os
 import sqlite3
 import sys
@@ -123,8 +124,12 @@ async def main():
     check("tilsiz mavzuda til aniqlanmasa - so'raladi", "Tili aniqlanmadi" in bot.sent[-1][1]
           and hpkitob.source("kt2", "en", "pdf") is None)
     await hpkitob.on_group_doc(Msg(53, 9, name="Гарри Поттер и Тайная комната.epub", mime="application/epub+zip"))
-    check("tilsiz mavzuda til nomdan (ru), epub", hpkitob.source("kt2", "ru", "epub") == (-100, 53)
-          and not hpkitob.can_read("kt2", "ru"))
+    check("tilsiz mavzuda til nomdan (ru), epub ham o'qishga yuklandi", hpkitob.source("kt2", "ru", "epub") == (-100, 53)
+          and hpkitob.can_read("kt2", "ru", "epub") and hpkitob.can_read("kt2", "ru")
+          and not hpkitob.can_read("kt2", "ru", "pdf"))
+    await hpkitob.on_group_doc(Msg(56, 9, name="Гарри Поттер и Тайная комната.fb2", mime="application/x-fictionbook+xml"))
+    check("fb2 bog'lanadi, lekin ilovada o'qilmaydi", hpkitob.source("kt2", "ru", "fb2") == (-100, 56)
+          and not hpkitob.can_read("kt2", "ru", "fb2"))
     n = len(bot.sent)
     rasm = Msg(54, 7, name="muqova.jpg", mime="image/jpeg")
     await hpkitob.on_group_doc(rasm)
@@ -182,6 +187,47 @@ async def main():
           and "Content-Range" in r.headers["Access-Control-Expose-Headers"])
     r = await hpkitob.api_file(Req(method="GET", query={"k": key5}, match={"key": "kt2_en"}))
     check("fayl: katta PDF o'qilmaydi", r.status == 404)
+    r = await hpkitob.api_file(Req(method="GET", query={"k": key5}, match={"key": "kt2_ru", "fmt": "epub"}))
+    check("fayl: ochilgan kitobning EPUB fayli beriladi", r.status == 200 and str(r._path).endswith("kt2_ru.epub")
+          and r.headers["Content-Type"] == "application/epub+zip")
+    r = await hpkitob.api_file(Req(method="GET", query={"k": key6}, match={"key": "kt2_ru", "fmt": "epub"}))
+    check("fayl: sotib olinmagan EPUB berilmaydi", r.status == 404)
+
+    # O'qilgan joy va xatcho'plarni saqlash
+    r = await hpkitob.api_state(Req({"book": "kt1", "lang": "en"}, init="yolgon"))
+    check("state: imzosiz 403", r.status == 403)
+    r = await hpkitob.api_state(Req({
+        "book": "kt1", "lang": "en",
+        "prog": {"p": 48, "n": 240, "u": 0.375},
+        "marks": [{"p": 48, "u": 0.375, "t": "Mr and Mrs Dursley", "c": "The Boy Who Lived", "at": 1700000100},
+                  {"p": 12, "u": 0, "t": "Chapter 1", "c": "Intro", "at": 1700000050}]
+    }, init="5"))
+    check("state: joy va xatcho'p saqlandi", json.loads(r.body)["ok"] is True)
+    d5 = json.loads((await hpkitob.api_list(Req(init="5", method="GET"))).body)
+    check("ro'yxatda joy va tartiblangan xatcho'p qaytadi",
+          d5["prog"]["kt1_en"]["p"] == 48 and d5["prog"]["kt1_en"]["n"] == 240
+          and d5["prog"]["kt1_en"]["u"] == 0.375
+          and [m["p"] for m in d5["marks"]["kt1_en"]] == [12, 48])
+    await hpkitob.api_state(Req({
+        "items": [
+            {"book": "kt2", "lang": "ru", "prog": {"p": 15, "n": 180, "u": 0.5}},
+            {"book": "kt1", "lang": "en", "marks": []}
+        ]
+    }, init="5"))
+    d5b = json.loads((await hpkitob.api_list(Req(init="5", method="GET"))).body)
+    check("state: ko'p kitob bir so'rovda va xatcho'p tozalash",
+          d5b["prog"]["kt2_ru"]["p"] == 15 and "kt1_en" not in d5b["marks"] and d5b["prog"]["kt1_en"]["p"] == 48)
+    check("state: bo'shatilgan ro'yxatning vaqti ham qaytadi (boshqa telefonda qayta tirilmasin)",
+          d5b["marks_at"]["kt1_en"] > 0 and abs(d5b["now"] - time.time()) < 5)
+    await hpkitob.api_state(Req({"book": "kt1", "lang": "en", "marks": [{"p": 7, "n": 231, "u": 0.2, "t": "x"}, {"p": 0}, "axlat"],
+                                 "prog": {"p": float("inf"), "n": 1}}, init="5"))
+    d5c = json.loads((await hpkitob.api_list(Req(init="5", method="GET"))).body)
+    check("state: xatcho'pda betlar soni saqlanadi, buzuq yozuv tashlanadi",
+          [(m["p"], m["n"]) for m in d5c["marks"]["kt1_en"]] == [(7, 231)] and d5c["prog"]["kt1_en"]["p"] == 48)
+    r = await hpkitob.api_state(Req(["axlat"], init="5"))
+    check("state: noto'g'ri so'rov 400", r.status == 400)
+    d6 = json.loads((await hpkitob.api_list(Req(init="6", method="GET"))).body)
+    check("state: boshqa odamnikini ko'rmaydi", d6["prog"] == {} and d6["marks"] == {} and d6["marks_at"] == {})
     await hpkitob.on_group_doc(Msg(60, 7, name="Prisoner of Azkaban.pdf"))
     r = await hpkitob.api_file(Req(method="GET", query={"k": key6}, match={"key": "kt3_en"}))
     check("fayl: qulflangan kitob berilmaydi", r.status == 404)

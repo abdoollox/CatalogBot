@@ -52,6 +52,8 @@ FILE_DIR = "/data/kitob"       # ilovada o'qish uchun PDF nusxalari: kt1_en.pdf
 DB_PATH = os.getenv("HP_DB_PATH", "/data/hp.db")
 LANGS = ("uz", "ru", "en")
 FORMATS = ("pdf", "epub", "fb2")
+READ_FORMATS = ("pdf", "epub")
+READ_MIME = {"pdf": "application/pdf", "epub": "application/epub+zip"}
 ORDER = ("kt1", "kt2", "kt3", "kt4", "kt5", "kt6", "kt7")
 YEARS = {"kt1": 1997, "kt2": 1998, "kt3": 1999, "kt4": 2000, "kt5": 2003, "kt6": 2005, "kt7": 2007}
 BOOK_PRICE = 3
@@ -99,6 +101,15 @@ def _init():
         conn.execute("CREATE TABLE IF NOT EXISTS kitob_egasi ("
                      "user_id INTEGER NOT NULL, kitob TEXT NOT NULL, narx INTEGER NOT NULL, "
                      "vaqt INTEGER NOT NULL, PRIMARY KEY (user_id, kitob))")
+        conn.execute("CREATE TABLE IF NOT EXISTS kitob_joy ("
+                     "user_id INTEGER NOT NULL, kitob TEXT NOT NULL, til TEXT NOT NULL, "
+                     "bet INTEGER NOT NULL, jami INTEGER NOT NULL DEFAULT 0, "
+                     "ulush REAL NOT NULL DEFAULT 0, vaqt INTEGER NOT NULL, "
+                     "PRIMARY KEY (user_id, kitob, til))")
+        conn.execute("CREATE TABLE IF NOT EXISTS kitob_xat ("
+                     "user_id INTEGER NOT NULL, kitob TEXT NOT NULL, til TEXT NOT NULL, "
+                     "xatlar TEXT NOT NULL, vaqt INTEGER NOT NULL, "
+                     "PRIMARY KEY (user_id, kitob, til))")
         conn.commit()
     finally:
         conn.close()
@@ -180,13 +191,17 @@ def parse_key(k):
     return (m.group(1), m.group(2)) if m else None
 
 
-def local_path(book, lang):
-    return os.path.join(FILE_DIR, "%s_%s.pdf" % (book, lang))
+def local_path(book, lang, fmt="pdf"):
+    return os.path.join(FILE_DIR, "%s_%s.%s" % (book, lang, fmt))
 
 
-def can_read(book, lang):
-    it = (_data["books"].get("%s_%s" % (book, lang)) or {}).get("pdf")
-    return bool(it and it.get("read") and os.path.isfile(local_path(book, lang)))
+def can_read(book, lang, fmt=None):
+    if fmt is None:
+        return any(can_read(book, lang, f) for f in READ_FORMATS)
+    if fmt not in READ_FORMATS:
+        return False
+    it = (_data["books"].get("%s_%s" % (book, lang)) or {}).get(fmt)
+    return bool(it and it.get("read") and os.path.isfile(local_path(book, lang, fmt)))
 
 
 def source(book, lang, fmt):
@@ -244,6 +259,101 @@ def _buy(uid, book):
         conn.close()
 
 
+def _user_state(uid):
+    """Foydalanuvchining kitoblarda to'xtagan joyi va xatcho'plari: (prog, marks, marks_at).
+
+    marks_at - ro'yxat qachon o'zgargani; bo'shatilgan (hammasi o'chirilgan) ro'yxat ham shu yerda bo'ladi,
+    aks holda bir telefonda o'chirilgan xatcho'p boshqasidan qaytib kelardi."""
+    uid = int(uid)
+    prog, marks, marks_at = {}, {}, {}
+    conn = _db()
+    try:
+        for kitob, til, bet, jami, ulush, vaqt in conn.execute(
+                "SELECT kitob, til, bet, jami, ulush, vaqt FROM kitob_joy WHERE user_id=?", (uid,)):
+            if kitob in ORDER and til in LANGS and int(bet or 0) > 0:
+                prog["%s_%s" % (kitob, til)] = {
+                    "p": int(bet), "n": int(jami or 0),
+                    "u": round(float(ulush or 0.0), 4), "at": int(vaqt or 0)
+                }
+        for kitob, til, raw, vaqt in conn.execute(
+                "SELECT kitob, til, xatlar, vaqt FROM kitob_xat WHERE user_id=?", (uid,)):
+            if kitob in ORDER and til in LANGS:
+                marks_at["%s_%s" % (kitob, til)] = int(vaqt or 0)
+                try:
+                    lst = json.loads(raw or "[]")
+                    if isinstance(lst, list) and lst:
+                        marks["%s_%s" % (kitob, til)] = lst[:60]
+                except Exception:
+                    pass
+    except sqlite3.OperationalError:
+        pass
+    finally:
+        conn.close()
+    return prog, marks, marks_at
+
+
+def _clean_marks(raw, now):
+    out = []
+    for m in (raw or [])[:60]:
+        if not isinstance(m, dict):
+            continue
+        try:
+            p = int(m.get("p") or 0)
+            u = round(max(0.0, min(1.0, float(m.get("u") or 0.0))), 4)
+            at = int(m.get("at") or now)
+            n = max(0, min(20000, int(m.get("n") or 0)))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if p < 1 or p > 20000:
+            continue
+        out.append({"p": p, "n": n, "u": u, "t": str(m.get("t") or "")[:120],
+                    "c": str(m.get("c") or "")[:80], "at": at})
+    out.sort(key=lambda x: (x["p"], x["u"]))
+    return out
+
+
+def _save_state(uid, items):
+    """To'xtagan joy va xatcho'plarni saqlaydi."""
+    uid = int(uid)
+    now = int(time.time())
+    conn = _db()
+    try:
+        for it in (items or [])[:30]:
+            if not isinstance(it, dict):
+                continue
+            book, lang = str(it.get("book") or ""), str(it.get("lang") or "")
+            if book not in ORDER or lang not in LANGS:
+                continue
+            pr = it.get("prog")
+            if isinstance(pr, dict):
+                try:
+                    p = max(0, min(20000, int(pr.get("p") or 0)))
+                    n = max(0, min(20000, int(pr.get("n") or 0)))
+                    u = round(max(0.0, min(1.0, float(pr.get("u") or 0.0))), 4)
+                except (TypeError, ValueError, OverflowError):
+                    p = -1
+                if p > 0:
+                    conn.execute(
+                        "INSERT INTO kitob_joy (user_id, kitob, til, bet, jami, ulush, vaqt) "
+                        "VALUES (?,?,?,?,?,?,?) ON CONFLICT(user_id, kitob, til) DO UPDATE SET "
+                        "bet=excluded.bet, jami=CASE WHEN excluded.jami>0 THEN excluded.jami ELSE kitob_joy.jami END, "
+                        "ulush=excluded.ulush, vaqt=excluded.vaqt",
+                        (uid, book, lang, p, n, u, now))
+                elif p == 0:
+                    conn.execute("DELETE FROM kitob_joy WHERE user_id=? AND kitob=? AND til=?",
+                                 (uid, book, lang))
+            mk = it.get("marks")
+            if isinstance(mk, list):
+                conn.execute(
+                    "INSERT INTO kitob_xat (user_id, kitob, til, xatlar, vaqt) VALUES (?,?,?,?,?) "
+                    "ON CONFLICT(user_id, kitob, til) DO UPDATE SET xatlar=excluded.xatlar, vaqt=excluded.vaqt",
+                    (uid, book, lang, json.dumps(_clean_marks(mk, now), ensure_ascii=False), now))
+        conn.commit()
+    finally:
+        conn.close()
+    return now
+
+
 # --- ILOVA UCHUN RO'YXAT ---
 
 def _is_admin_id(uid):
@@ -264,7 +374,7 @@ def public_list(uid=None):
         for lang in LANGS:
             its = _data["books"].get("%s_%s" % (book, lang)) or {}
             f = {fmt: {"size": int(its[fmt].get("size") or 0),
-                       "read": fmt == "pdf" and can_read(book, lang)}
+                       "read": fmt in READ_FORMATS and can_read(book, lang, fmt)}
                  for fmt in FORMATS if fmt in its}
             if f:
                 files[lang] = f
@@ -282,7 +392,7 @@ def table_text():
             its = _data["books"].get("%s_%s" % (book, lang)) or {}
             for fmt in FORMATS:
                 if fmt in its:
-                    bor.append("%s·%s%s" % (lang, fmt, " (o'qish ✓)" if fmt == "pdf" and can_read(book, lang) else ""))
+                    bor.append("%s·%s%s" % (lang, fmt, " (o'qish ✓)" if fmt in READ_FORMATS and can_read(book, lang, fmt) else ""))
         qator.append("%s-kitob: %s" % (book[2], ", ".join(bor) or "—"))
     mavzu = ", ".join(sorted(v or "til nomdan" for v in _data["topics"].values())) or "yo'q"
     rejim = "OCHIQ (hamma ko'radi)" if _data.get("ochiq") else "SINOV (faqat adminlar ko'radi)"
@@ -352,9 +462,9 @@ async def on_kitobfayl_command(message: types.Message):
         (_data["books"].get(k) or {}).pop(fmt, None)
         if not _data["books"].get(k):
             _data["books"].pop(k, None)
-        if fmt == "pdf":
+        if fmt in READ_FORMATS:
             try:
-                os.remove(local_path(*p))
+                os.remove(local_path(*p, fmt))
             except OSError:
                 pass
         _save()
@@ -380,16 +490,17 @@ def _in_topic_doc(message):
     return _in_topic(message) and getattr(message, "document", None) is not None
 
 
-async def _fetch(fid, book, lang):
-    """PDF ni ilovada o'qish uchun diskka oladi. Bo'lsa True."""
+async def _fetch(fid, book, lang, fmt="pdf"):
+    """PDF yoki EPUB ni ilovada o'qish uchun diskka oladi. Bo'lsa True."""
     try:
         os.makedirs(FILE_DIR, exist_ok=True)
-        tmp = local_path(book, lang) + ".tmp"
+        dst = local_path(book, lang, fmt)
+        tmp = dst + ".tmp"
         await _cfg["bot"].download(fid, destination=tmp)
-        os.replace(tmp, local_path(book, lang))
+        os.replace(tmp, dst)
         return True
     except Exception as e:
-        logging.error("Kitob yuklab olinmadi (%s_%s): %s", book, lang, e)
+        logging.error("Kitob yuklab olinmadi (%s_%s.%s): %s", book, lang, fmt, e)
         return False
 
 
@@ -420,12 +531,12 @@ async def on_group_doc(message: types.Message):
     it = {"mid": mid, "name": name, "size": size, "fid": doc.file_id, "by": "nom",
           "at": (old or {}).get("at") or int(time.time()), "read": False}
     qoshimcha = ""
-    if fmt == "pdf":
+    if fmt in READ_FORMATS:
         if size and size > BOT_API_LIMIT:
             qoshimcha = ("\n⚠️ Fayl %d MB — ilovada O'QIB bo'lmaydi (chegara 20 MB), faqat chatga yuboriladi. "
-                         "O'qish uchun yengilroq PDF tashlang." % round(size / 1048576))
+                         "O'qish uchun yengilroq %s tashlang." % (round(size / 1048576), fmt.upper()))
         else:
-            it["read"] = await _fetch(doc.file_id, book, lang)
+            it["read"] = await _fetch(doc.file_id, book, lang, fmt)
             qoshimcha = "\nIlovada o'qish: %s" % ("tayyor ✓" if it["read"] else "yuklab olinmadi ⚠️")
     _data["books"].setdefault(k, {})[fmt] = it
     _save()
@@ -502,6 +613,8 @@ async def api_list(request):
     if user:
         out["key"] = hpmusic.make_key(uid)
         out["gal"] = await asyncio.to_thread(hpmusic._galleons, uid)
+        out["prog"], out["marks"], out["marks_at"] = await asyncio.to_thread(_user_state, uid)
+        out["now"] = int(time.time())
     return cors(web.json_response(out))
 
 
@@ -597,8 +710,25 @@ async def api_send(request):
     return cors(web.json_response({"ok": True, "message_id": sent.message_id}))
 
 
+async def api_state(request):
+    """To'xtagan joy va xatcho'plarni saqlaydi: {book, lang, prog:{p,n,u}, marks:[...]} yoki {items:[...]}."""
+    cors = _cfg["cors"]
+    if request.method == "OPTIONS":
+        return cors(web.Response(status=204))
+    body = await _body(request)
+    if not isinstance(body, dict):
+        return cors(web.json_response({"ok": False, "error": "bad_json"}, status=400))
+    user = _auth(request, body)
+    if not user:
+        return cors(web.json_response({"ok": False, "error": "bad_auth"}, status=403))
+    uid = int(user["id"])
+    items = body.get("items") if isinstance(body.get("items"), list) else [body]
+    now = await asyncio.to_thread(_save_state, uid, items)
+    return cors(web.json_response({"ok": True, "at": now}))
+
+
 async def api_file(request):
-    """Ilovadagi o'qish oynasi uchun PDF. Imzo manzilda (musiqadagi kabi kalit), bo'laklab o'qiladi."""
+    """Ilovadagi o'qish oynasi uchun PDF yoki EPUB. Imzo manzilda (musiqadagi kabi kalit), bo'laklab o'qiladi."""
     cors = _cfg["cors"]
     if request.method == "OPTIONS":
         # pdf.js faylni bo'laklab so'raydi (Range) - brauzer avval ruxsat so'raydi
@@ -607,12 +737,14 @@ async def api_file(request):
         return r
     uid = hpmusic.check_key(request.query.get("k", ""))
     p = parse_key(request.match_info.get("key", ""))
+    fmt = (request.match_info.get("fmt") or
+           ("epub" if str(getattr(request, "path", "")).lower().endswith(".epub") else "pdf")).lower()
     if uid is None:
         return cors(web.Response(status=403, text="key"))
-    if not p or not visible(uid) or not can_read(*p) or not book_open(uid, p[0]):
+    if fmt not in READ_FORMATS or not p or not visible(uid) or not can_read(p[0], p[1], fmt) or not book_open(uid, p[0]):
         return cors(web.Response(status=404, text="book"))
-    resp = web.FileResponse(local_path(*p), headers={
-        "Content-Type": "application/pdf",
+    resp = web.FileResponse(local_path(p[0], p[1], fmt), headers={
+        "Content-Type": READ_MIME[fmt],
         "Cache-Control": "private, max-age=86400",
         "Access-Control-Expose-Headers": "Accept-Ranges, Content-Range, Content-Length",
     })
@@ -637,6 +769,8 @@ def register(dp, bot, app, cfg):
     app.router.add_route("*", "/api/books", api_list)
     app.router.add_route("*", "/api/books/buy", api_buy)
     app.router.add_route("*", "/api/books/send", api_send)
+    app.router.add_route("*", "/api/books/state", api_state)
     app.router.add_route("*", "/api/books/f/{key}.pdf", api_file)
+    app.router.add_route("*", "/api/books/f/{key}.epub", api_file)
     logging.info("Kitoblar: %d ta kitob-til, rejim %s", len(_data["books"]),
                  "ochiq" if _data.get("ochiq") else "sinov")
