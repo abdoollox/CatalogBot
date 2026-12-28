@@ -57,7 +57,7 @@ STORE = "/data/music.json"   # MUTLAQ yo'l: faqat /data konteynerdan tashqarida 
 # qayta hisoblanadi (rebuild) — qoidani o'zgartirsak guruhni qayta o'qish shart emas.
 RAW = "/data/music_raw.json"
 
-ORDER = ["hp1", "hp2", "hp3", "hp4", "hp5", "hp6", "hp7", "hp8"]
+ORDER = ["hp1", "hp2", "hp3", "hp4", "hp5", "hp6", "hp7", "hp8", "fb1", "fb2", "fb3"]
 ALBUMS = {
     "hp1": {"film": "hp1", "year": 2001, "composer": "John Williams"},
     "hp2": {"film": "hp2", "year": 2002, "composer": "John Williams"},
@@ -67,9 +67,13 @@ ALBUMS = {
     "hp6": {"film": "hp6", "year": 2009, "composer": "Nicholas Hooper"},
     "hp7": {"film": "hp7", "year": 2010, "composer": "Alexandre Desplat"},
     "hp8": {"film": "hp8", "year": 2011, "composer": "Alexandre Desplat"},
+    "fb1": {"film": "fb1", "year": 2016, "composer": "James Newton Howard"},
+    "fb2": {"film": "fb2", "year": 2018, "composer": "James Newton Howard"},
+    "fb3": {"film": "fb3", "year": 2022, "composer": "James Newton Howard"},
 }
 SURNAMES = {"williams": "John Williams", "doyle": "Patrick Doyle",
-            "hooper": "Nicholas Hooper", "desplat": "Alexandre Desplat"}
+            "hooper": "Nicholas Hooper", "desplat": "Alexandre Desplat",
+            "newton howard": "James Newton Howard"}
 
 # Sarlavhadagi kalit so'zlar (uz/ru/en). Ajal tuhfasi 1/2 raqamga qarab ajraladi.
 TITLE_WORDS = [
@@ -80,6 +84,13 @@ TITLE_WORDS = [
     ("hp5", ("phoenix", "order of", "феникс", "орден", "feniks")),
     ("hp6", ("half-blood", "half blood", "prince", "полукров", "принц", "tilsim", "shahzoda", "shaxzoda")),
     ("hallows", ("hallows", "дары смерти", "ajal")),
+]
+
+# Fantastik Maxluqlar: avval shu so'zlar qidiriladi ("Secrets of Dumbledore" - "Chamber of Secrets" emas)
+FB_WORDS = ("fantastic beast", "fantastik maxluq", "фантастические твари")
+FB_TITLES = [
+    ("fb2", ("grindelwald", "grindelvald", "гриндевальд", "грин-де-вальд", "гриндельвальд", "jinoyat")),
+    ("fb3", ("dumbledore", "dambldor", "дамблдор", "sirlar")),
 ]
 
 KEY_TTL = 12 * 3600          # ilovadagi tinglash kaliti shuncha amal qiladi
@@ -289,6 +300,15 @@ def title_album(text):
     """Bitta qatordan albomni topadi ("HP3 - Prisoner of Azkaban"), topolmasa None."""
     n = (text or "").lower().replace("’", "'").strip()
     n = re.sub(r"^[\s\W_]+", "", n)          # "├── ", "🎬 ", "#" kabi boshlanishlar
+    m = re.match(r"^fb\s*([1-3])\b", n)
+    if m:
+        return "fb" + m.group(1)
+    if any(w in n for w in FB_WORDS):
+        for album, words in FB_TITLES:
+            if any(w in n for w in words):
+                return album
+        m = re.search(r"\b([1-3])\b", n)
+        return "fb" + (m.group(1) if m else "1")
     m = re.match(r"^(?:hp\s*)?([1-8])(?!\d)", n) or re.search(r"\bhp\s*([1-8])\b", n)
     if m:
         return "hp" + m.group(1)
@@ -325,7 +345,7 @@ def composer_of(audio):
 # --- TREKLAR ---
 
 _NUM = re.compile(r"^\s*(?:cd\s*\d+\s*[-_.]\s*)?(\d{1,3})(?!\d)\s*[-_.)\]]*\s*", re.I)
-_CLEAR = re.compile(r"#(hp[1-8])\s+(tozala|clear)\b", re.I)
+_CLEAR = re.compile(r"#(hp[1-8]|fb[1-3])\s+(tozala|clear)\b", re.I)
 
 
 def _track_num(*names):
@@ -1236,6 +1256,7 @@ COMPOSER_NAME = {
     "Patrick Doyle": {"uz": "Patrik Doyl", "ru": "Патрик Дойл"},
     "Nicholas Hooper": {"uz": "Nikolas Xuper", "ru": "Николас Хупер"},
     "Alexandre Desplat": {"uz": "Aleksandr Despla", "ru": "Александр Деспла"},
+    "James Newton Howard": {"uz": "Jeyms Nyuton Xovard", "ru": "Джеймс Ньютон Ховард"},
 }
 APP_LINK = "https://t.me/garripotterkinobot/catalog?startapp=ost_%s"
 

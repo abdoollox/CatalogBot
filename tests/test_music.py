@@ -121,6 +121,10 @@ async def main():
                        ("🎼 Harry Potter and the Deathly Hallows 1\n👤 Composer: Alexandre Despalt\n1. Obliviate\n2. Snape", "hp7"),
                        ("🎼 Harry Potter and the Deathly Hallows 2\n👤 Composer: Alexandre Despalt\n1. Lily's Theme", "hp8"),
                        ("🎼 Harry Potter and the Order of the Phoenix\n1. Fireworks", "hp5"),
+                       ("🎼 Fantastic Beasts and Where to Find Them\n1. Main Titles", "fb1"), ("#fb2", "fb2"),
+                       ("Fantastic Beasts: The Crimes of Grindelwald", "fb2"), ("Fantastik Maxluqlar 3", "fb3"),
+                       ("Fantastic Beasts: The Secrets of Dumbledore", "fb3"),
+                       ("Фантастические твари и где они обитают", "fb1"),
                        ("🎬 FILM SOUNDTRACKS\n├── HP1 - Philosopher's Stone\n├── HP2 - Chamber", None)]:
         check("sarlavha %r" % text[:45], hpmusic.header_album(text) == want)
 
