@@ -162,7 +162,7 @@ def _kutgan(conn, istak_id):
 
 def belgila(istak_id, qaror, javob=None, kimga="yangi", avto=False):
     """Qaror qilish. HECH KIMGA hech narsa bormaydi - xat jonat() da ketadi. kimga: "yangi" - faqat javob olmaganlar,
-    "hammasi", yoki g'oya id lari (alohida javob - istakning umumiy qarori o'zgarmaydi). "arxiv" - xatsiz yopish.
+    "hammasi", "kutgan" - faqat shu istakning jo'natilmagan qaroridagilar (matni tuzatilganda), yoki g'oya id lari (alohida javob - istakning umumiy qarori o'zgarmaydi). "arxiv" - xatsiz yopish.
     Odamlar ro'yxati shu paytda muhrlanadi: keyin qo'shilganlar navbatda alohida chiqadi. Natija: qator id si."""
     if qaror not in HOLATLAR or qaror == "yangi":
         raise Xato("qaror")
@@ -181,6 +181,9 @@ def belgila(istak_id, qaror, javob=None, kimga="yangi", avto=False):
         if alohida:
             tanlov = {int(i) for i in kimga}
             ids = [r["id"] for r in rows if r["id"] in tanlov and (r["holat"] == "yangi" or not avto)]
+        elif kimga == "kutgan":
+            eski = {i for k in _kutgan(conn, ist["id"]) if not k["alohida"] for i in _json(k["goyalar"], [])}
+            ids = [r["id"] for r in rows if r["id"] in eski]
         else:
             asl = "qabul" if ist["holat"] == "ishda" else ist["holat"]
             ids = [r["id"] for r in rows if r["holat"] == "yangi" or
@@ -232,6 +235,19 @@ def _bloklar(matn):
     return ([d] if d else []) + [x for x in yana if isinstance(x, dict)]
 
 
+def _tozala(conn):
+    """Jo'natilmagan qarorda faqat hozir ham shu istakda turgan yozuvlar qoladi; bo'sh qolgan qator o'chadi (aks holda
+    «Yuborish» hech qachon tugamaydi)."""
+    for k in conn.execute("SELECT id, istak_id, goyalar FROM goya_yubor WHERE ketdi IS NULL").fetchall():
+        eski = _json(k["goyalar"], [])
+        bor = {x[0] for x in conn.execute("SELECT goya_id FROM goya_istak WHERE istak_id=?", (k["istak_id"],))}
+        qol = [i for i in eski if i in bor]
+        if not qol:
+            conn.execute("DELETE FROM goya_yubor WHERE id=?", (k["id"],))
+        elif len(qol) != len(eski):
+            conn.execute("UPDATE goya_yubor SET goyalar=? WHERE id=?", (json.dumps(qol), k["id"]))
+
+
 def _yig(conn, yidlar=None):
     """Jo'natiladigan qarorlar va ODAM bo'yicha yig'ilgan xatlar: (qatorlar, {uid: [javob bloklari]}). Bazaga yozmaydi."""
     qat = conn.execute("SELECT * FROM goya_yubor WHERE ketdi IS NULL ORDER BY id").fetchall()
@@ -269,6 +285,7 @@ def jonat(yidlar=None):
     conn = hpcup._connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
+        _tozala(conn)
         if yidlar is not None and len({int(i) for i in yidlar} & {k[0] for k in conn.execute("SELECT id FROM goya_yubor WHERE ketdi IS NULL")}) \
                 != len({int(i) for i in yidlar}):
             raise Xato("ozgargan")                   # ko'rikdan keyin qarorlar o'zgargan: egasi ko'rmagan narsa ketmasin
@@ -313,6 +330,9 @@ def korik():
     """Jo'natishdan oldingi ko'rik: har odam oladigan xatning aynan o'zi (jonat() bilan bitta yig'uvchi)."""
     conn = hpcup._connect()
     try:
+        conn.execute("BEGIN IMMEDIATE")
+        _tozala(conn)
+        conn.commit()
         qatorlar, xatlar = _yig(conn)
         ism = {r["user_id"]: r for r in conn.execute("SELECT user_id, first_name, house FROM users")} if xatlar else {}
         return {"xatlar": [{"uid": u, "ism": (ism[u]["first_name"] if u in ism else "") or "", "house": ism[u]["house"] if u in ism else None,
@@ -401,6 +421,7 @@ def qaytar(yid=None, jonatma=None, tikla=False):
             a, b = _qaytar1(conn, y, birga, tikla)
             q |= a
             o |= b
+        _tozala(conn)                                # boshqa istakka ko'chirilgan yozuvlar bu qarorga qaytmaydi
         conn.commit()
         return len(q - o), len(o)
     except Exception:

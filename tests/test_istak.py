@@ -289,6 +289,18 @@ check("qaytarilgan qarorlar matni bilan yuborilmagan holatda", [(x["holat"], x["
 check("ko'rikdan keyin o'zgargan bo'lsa yuborilmaydi", xato(I.jonat, [k[0]["id"], 987654]) == "ozgargan" and len(kut()) == 2)
 I.jonat([x["id"] for x in k])
 check("tuzatib qayta yuborildi", g_holat(p1)[0] == "rad" and g_holat(p2)[0] == "qabul" and not kut())
+# matni tuzatilganda odamlar ro'yxati o'zgarmaydi; ko'chirilgan yozuv qaytarilgan qarorni osiltirib qo'ymaydi
+z1, z2 = goya(1, "Zinapoya"), goya(2, "zinapoya 2"); zo = I.kochir([z1, z2], None, {"nom": "Zinapoyalar"})
+I.belgila(zo, "rad", {"uz": "Birinchi"}); z3 = goya(3, "zinapoya 3"); I.kochir([z3], zo)
+I.belgila(zo, "keyin", {"uz": "Tuzatilgan"}, "kutgan")
+check("tuzatish faqat o'sha qarordagilarga", [(k["holat"], k["javob"]["uz"], k["goyalar"]) for k in kut()] == [("keyin", "Tuzatilgan", [z1, z2])])
+I.belgila(zo, "keyin", {"uz": "Tuzatilgan"})
+check("tasdiqlansa yangi odam ham kiradi", kut()[0]["goyalar"] == [z1, z2, z3])
+I.bekor(kut()[0]["id"])
+check("bekor bo'lgan qarorni tuzatib bo'lmaydi", xato(I.belgila, zo, "rad", {"uz": "a"}, "kutgan") == "odam_yoq")
+y1 = goya(1, "Yakka o'zi"); yo = I.kochir([y1], None, {"nom": "Yakka o'zi"}); jy = I.belgila(yo, "rad", {"uz": "Yo'q"}); I.jonat([jy])
+I.kochir([y1], zo); I.qaytar(yid=jy, tikla=True)
+check("ko'chirilgan yozuvning qaytarilgan qarori osilib qolmaydi", not kut() and g_holat(y1)[0] == "yangi" and not I.korik()["qatorlar"])
 I._ai["keyin"] = 0
 
 async def yiqil(matn, schema=None): raise RuntimeError("429")
