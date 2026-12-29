@@ -301,6 +301,16 @@ check("bekor bo'lgan qarorni tuzatib bo'lmaydi", xato(I.belgila, zo, "rad", {"uz
 y1 = goya(1, "Yakka o'zi"); yo = I.kochir([y1], None, {"nom": "Yakka o'zi"}); jy = I.belgila(yo, "rad", {"uz": "Yo'q"}); I.jonat([jy])
 I.kochir([y1], zo); I.qaytar(yid=jy, tikla=True)
 check("ko'chirilgan yozuvning qaytarilgan qarori osilib qolmaydi", not kut() and g_holat(y1)[0] == "yangi" and not I.korik()["qatorlar"])
+# nosozlik Direktor xonasida ko'rinmaydi, muallifida va xatida «nosozlik» belgisi bilan turadi
+b9 = goya(1, "Tugma bosilmayapti"); bi = I.kochir([b9], None, {"nom": "Tugma bosilmayapti", "tur": "taklif"})
+yubor(bi, "qabul", {"uz": "Qaraymiz"})
+check("g'oya ro'yxatda", "Tugma bosilmayapti" in [x["nom"] for x in G.devor()["stol"]])
+I.tahrir(bi, {"tur": "nosozlik"})
+check("nosozlikka o'tkazilsa ro'yxatdan chiqadi", "Tugma bosilmayapti" not in [x["nom"] for x in G.devor()["stol"]] and next(x for x in G.meniki(1) if x["id"] == b9).get("tur") == "nosozlik")
+I.belgila(bi, "bajarildi", {"uz": "Tuzatdik"}, "hammasi"); I.jonat()
+fx = [y for x in xatlar(1) for y in [x["foks"]] + (x["foks"].get("yana") or []) if y["id"] == b9 and y["holat"] == "bajarildi"]
+check("tuzatildi: xatda belgisi bor, devorda yo'q", len(fx) == 1 and fx[0]["tur"] == "nosozlik" and "Tugma bosilmayapti" not in [x["nom"] for x in G.devor()["devor"]])
+check("oddiy g'oyada belgi yo'q", all("tur" not in x for x in G.meniki(1) if x["id"] != b9))
 I._ai["keyin"] = 0
 
 async def yiqil(matn, schema=None): raise RuntimeError("429")

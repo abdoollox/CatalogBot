@@ -62,7 +62,9 @@ def _qator(r):
 def meniki(uid):
     conn = hpcup._connect()
     try:
-        return [_qator(r) for r in conn.execute("SELECT * FROM goya WHERE user_id=? ORDER BY id DESC LIMIT 50", (int(uid),))]
+        return [dict(_qator(r), **({"tur": "nosozlik"} if r["itur"] == "nosozlik" else {})) for r in conn.execute(
+            "SELECT g.*, i.tur AS itur FROM goya g LEFT JOIN goya_istak b ON b.goya_id = g.id LEFT JOIN istak i ON i.id = b.istak_id"
+            " WHERE g.user_id=? ORDER BY g.id DESC LIMIT 50", (int(uid),))]
     finally:
         conn.close()
 
@@ -111,6 +113,7 @@ def devor(cheklov=40):
                             " i.id AS istak, i.nom AS inom, i.holat AS iholat, i.javob AS ijavob FROM goya g"
                             " LEFT JOIN users u ON u.user_id = g.user_id LEFT JOIN goya_istak b ON b.goya_id = g.id"
                             " LEFT JOIN istak i ON i.id = b.istak_id WHERE g.holat IN ('qabul', 'bajarildi')"
+                            " AND COALESCE(i.tur, 'taklif') <> 'nosozlik'"        # nosozlik - g'oya emas, hammaga ko'rsatilmaydi (egasi, 2026-12-29)
                             " ORDER BY COALESCE(g.yangilandi, g.vaqt) DESC, g.id").fetchall()
     finally:
         conn.close()

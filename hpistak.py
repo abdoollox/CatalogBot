@@ -273,7 +273,8 @@ def _yig(conn, yidlar=None):
             if uid in olgan:                                     # avto: shu javobni avval olgan odamga takror xat bormaydi
                 continue
             xatlar.setdefault(uid, []).append((0 if ist["tur"] == "nosozlik" else 1, {
-                "id": r["id"], "istak": ist["id"], "nom": r["nom"], "holat": gh, "javob": javob.get(r["til"]) or javob["uz"]}))
+                "id": r["id"], "istak": ist["id"], "nom": r["nom"], "holat": gh, "javob": javob.get(r["til"]) or javob["uz"],
+                **({"tur": "nosozlik"} if ist["tur"] == "nosozlik" else {})}))      # ilovada «Tuzatilmoqda» / «Tuzatildi»
             d["odam"].append(uid)
     # xat ichida nosozlik javobi birinchi
     return qatorlar, {u: [b for _, b in sorted(x, key=lambda t: t[0])] for u, x in xatlar.items()}
