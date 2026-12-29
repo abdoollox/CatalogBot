@@ -184,7 +184,7 @@ check("alohida javob umumiydan ajraladi, begona istakdagi tanlanmaydi", sorted((
 I.belgila(AUD, "qabul", {"uz": "Umumiy 2"})
 check("umumiy qaror alohidasiga tegmaydi", sorted((k["alohida"], tuple(k["goyalar"])) for k in kut()) == [(False, (yangi2,)), (True, (yangi1,))])
 I.jonat()
-check("har kimga o'z javobi, istak qarori umumiyniki", g_holat(yangi1) == ("javob", "Kamola, sizga alohida.") and g_holat(yangi2) == ("qabul", "Umumiy 2") and ist(AUD)["holat"] == "qabul")
+check("har kimga o'z javobi, istak qarori umumiyniki, boshlangan ish orqaga qaytmaydi", g_holat(yangi1) == ("javob", "Kamola, sizga alohida.") and g_holat(yangi2) == ("qabul", "Umumiy 2") and ist(AUD)["holat"] == "ishda" and ist(AUD)["javob"] == {"uz": "Umumiy 2"})
 check("o'quvchi o'z ro'yxatida ko'radi", next(g for g in G.meniki(3) if g["id"] == yangi1)["holat"] == "javob")
 
 # --- tartibga solish
@@ -271,6 +271,24 @@ check("har xil qarorli istaklar qo'shilmaydi", xato(I.birlashtir, b2i, bo) == "i
 o12 = goya(2, "Menga alohida"); b3i = I.kochir([o12], None, {"nom": "Alohida istak"})
 yubor(b3i, "qabul", {"uz": "Jasur, faqat sizga aytaman"}, [o12])
 check("alohida javob matni Direktor xonasida ko'rinmaydi", all("faqat sizga" not in x["javob"] for x in G.devor()["stol"]))
+# qaytarib olinganda qaror matni bilan yuborilmagan holatda qoladi; umumiy xat alohida javob olganga bormaydi
+p1, p2 = goya(1, "Portret gapirsin"), goya(2, "gapiradigan portret"); po = I.kochir([p1, p2], None, {"nom": "gapiradigan portretlar"})
+check("yangi istak nomi bosh harf bilan", ist(po)["nom"] == "Gapiradigan portretlar")
+I.belgila(po, "rad", {"uz": "Umumiy yo'q"}); I.belgila(po, "qabul", {"uz": "Sizga ha"}, [p2])
+jn = I.jonat()["jonatma"]
+check("jo'natma bo'yicha odam soni", I.holat()["jonatmalar"][str(jn)] == {"odam": 2, "oqildi": 0})
+I.belgila(po, "keyin", {"uz": "Yana xat"}, "hammasi")
+check("«Yana xat» alohida javob olgan odamga bormaydi", [k["goyalar"] for k in kut()] == [[p1]])
+I.bekor(kut()[0]["id"])
+I.belgila(po, "bajarildi", {"uz": "Tayyor"}, "hammasi")
+check("«Tayyor» hammaga boradi", kut()[0]["goyalar"] == [p1, p2])
+I.bekor(kut()[0]["id"])
+I.qaytar(jonatma=jn, tikla=True)
+k = sorted(kut(), key=lambda x: x["alohida"])
+check("qaytarilgan qarorlar matni bilan yuborilmagan holatda", [(x["holat"], x["javob"]["uz"], x["goyalar"]) for x in k] == [("rad", "Umumiy yo'q", [p1]), ("qabul", "Sizga ha", [p2])] and g_holat(p1)[0] == g_holat(p2)[0] == "yangi")
+check("ko'rikdan keyin o'zgargan bo'lsa yuborilmaydi", xato(I.jonat, [k[0]["id"], 987654]) == "ozgargan" and len(kut()) == 2)
+I.jonat([x["id"] for x in k])
+check("tuzatib qayta yuborildi", g_holat(p1)[0] == "rad" and g_holat(p2)[0] == "qabul" and not kut())
 I._ai["keyin"] = 0
 
 async def yiqil(matn, schema=None): raise RuntimeError("429")
@@ -297,7 +315,7 @@ check("qaror va avto birga", st == 200 and [k["id"] for k in d["kutgan"]] == [yR
 st, d = sorov({"op": "jonat"})
 check("jo'natish", st == 200 and d["odam"] == 1 and not d["kutgan"] and g_holat(b3)[0] == "javob")
 st, d = sorov({"op": "qaytar", "yubor": yR})
-check("qaytarish avto ni ham o'chiradi", st == 200 and d["qaytgan"] == 1 and not next(i for i in d["istaklar"] if i["id"] == RAH)["avto"])
+check("qaytarish avto ni ham o'chiradi", st == 200 and d["qaytgan"] == 1 and len(d["kutgan"]) == 1 and not next(i for i in d["istaklar"] if i["id"] == RAH)["avto"])
 check("xato so'rovlar 400", [sorov(b)[0] for b in ({"op": "yoq"}, {"op": "belgila", "istak": "a", "qaror": "rad", "javob": "x"}, {"op": "kochir", "goyalar": 5}, {"op": "belgila", "istak": None, "qaror": "rad", "javob": "x"}, [1])] == [400, 400, 400, 400, 200])
 
 print("O'tdi: %d, xato: %d" % (ok, fail))

@@ -113,14 +113,18 @@ def holat(admin_ids=()):
         for i in range(0, len(xatlar), 500):
             b = xatlar[i:i + 500]
             oq.update(r[0] for r in conn.execute("SELECT id FROM pochta WHERE oqildi IS NOT NULL AND id IN (%s)" % ",".join("?" * len(b)), b))
+        jon = {}
         for t in tar:
-            t["oqildi"] = sum(1 for i in t.pop("x") if i in oq)
+            x = t.pop("x")
+            t["oqildi"] = sum(1 for i in x if i in oq)
+            jon.setdefault(t["jonatma"], set()).update(x)
+        jon = {str(k): {"odam": len(v), "oqildi": len(v & oq)} for k, v in jon.items()}
         # Tiqilib qolganlarning hozirgi holati: muammosi allaqachon hal bo'lgan bo'lishi mumkin
         nos = {i["id"] for i in ist if i["tur"] == "nosozlik"}
         dal = {g["uid"] for g in goy if g["istak"] in nos and g["holat"] == "yangi"}
     finally:
         conn.close()
-    return {"istaklar": ist, "goyalar": goy, "kutgan": kut, "tarix": tar, "odamlar": {str(u): x for u, x in ((u, _dalil(u)) for u in dal) if x}}
+    return {"istaklar": ist, "goyalar": goy, "kutgan": kut, "tarix": tar, "jonatmalar": jon, "odamlar": {str(u): x for u, x in ((u, _dalil(u)) for u in dal) if x}}
 
 
 _dal_kesh = {}
@@ -178,7 +182,9 @@ def belgila(istak_id, qaror, javob=None, kimga="yangi", avto=False):
             tanlov = {int(i) for i in kimga}
             ids = [r["id"] for r in rows if r["id"] in tanlov and (r["holat"] == "yangi" or not avto)]
         else:
-            ids = [r["id"] for r in rows if kimga == "hammasi" or r["holat"] == "yangi"]
+            asl = "qabul" if ist["holat"] == "ishda" else ist["holat"]
+            ids = [r["id"] for r in rows if r["holat"] == "yangi" or
+                   (kimga == "hammasi" and (qaror == "bajarildi" or ist["holat"] == "yangi" or r["holat"] == asl))]
         for k in _kutgan(conn, ist["id"]):
             if not alohida and not k["alohida"]:
                 conn.execute("DELETE FROM goya_yubor WHERE id=?", (k["id"],))      # yangi qaror eskisining o'rniga
@@ -263,6 +269,9 @@ def jonat(yidlar=None):
     conn = hpcup._connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
+        if yidlar is not None and len({int(i) for i in yidlar} & {k[0] for k in conn.execute("SELECT id FROM goya_yubor WHERE ketdi IS NULL")}) \
+                != len({int(i) for i in yidlar}):
+            raise Xato("ozgargan")                   # ko'rikdan keyin qarorlar o'zgargan: egasi ko'rmagan narsa ketmasin
         qatorlar, xatlar = _yig(conn, yidlar)
         v, son = _hozir(), 0
         no = (conn.execute("SELECT MAX(jonatma) FROM goya_yubor").fetchone()[0] or 0) + 1
@@ -280,8 +289,9 @@ def jonat(yidlar=None):
                          (v, no, json.dumps(oldin, ensure_ascii=False),
                           json.dumps({"holat": ist["holat"], "javob": ist["javob"]}, ensure_ascii=False), q["id"]))
             if not q["alohida"]:
+                h = "ishda" if q["holat"] == "qabul" and ist["holat"] == "ishda" else q["holat"]   # boshlangan ish Rejada orqaga qaytmasin
                 conn.execute("UPDATE istak SET holat=?, javob=?, yangilandi=? WHERE id=?",
-                             (q["holat"], None if d["jim"] else q["javob"], v, ist["id"]))
+                             (h, None if d["jim"] else q["javob"], v, ist["id"]))
         if not son:
             conn.commit()                            # yozuvlari ko'chib ketgan bo'sh qatorlar o'chgan holda qoladi
             raise Xato("bosh")
@@ -327,7 +337,7 @@ def sinov(uid, adminlar):
         conn.close()
 
 
-def _qaytar1(conn, y, birga):
+def _qaytar1(conn, y, birga, tikla=False):
     gs = _json(y["goyalar"], [])
     ids = {g["id"] for g in gs}
     for k in conn.execute("SELECT id, goyalar FROM goya_yubor WHERE ketdi IS NOT NULL AND qaytdi IS NULL AND jonatma > ?", (y["jonatma"],)):
@@ -358,12 +368,20 @@ def _qaytar1(conn, y, birga):
         if h == "qabul" and "ishda" in (o.get("holat"), hoz["holat"] if hoz else None):
             h = "ishda"                              # Rejada «Qilinmoqda»da turgan edi
         conn.execute("UPDATE istak SET holat=?, javob=?, avto=0 WHERE id=?", (h, j, y["istak_id"]))
+    if tikla and not y["avto"]:                      # egasi matnini tuzatib qayta yuboradi: qaror yuborilmagan holatga qaytadi
+        band = {i for k in _kutgan(conn, y["istak_id"]) for i in _json(k["goyalar"], [])}
+        umumiy = not y["alohida"] and any(not k["alohida"] for k in _kutgan(conn, y["istak_id"]))
+        qol = [g["id"] for g in gs if g["id"] not in band]
+        if qol and not umumiy:
+            conn.execute("INSERT INTO goya_yubor (istak_id, nom, holat, javob, vaqt, goyalar, xatlar, avto, alohida) VALUES (?,?,?,?,?,?,'[]',0,?)",
+                         (y["istak_id"], y["nom"], y["holat"], y["javob"], v, json.dumps(qol), y["alohida"]))
     return qaytgan, oqilgan
 
 
-def qaytar(yid=None, jonatma=None):
+def qaytar(yid=None, jonatma=None, tikla=False):
     """Jo'natilgan javobni (yoki butun jo'natmani) qaytarib olish: o'qilmagan xatlardan shu javob olinadi (xatda boshqa javob
-    qolmasa - xatning o'zi), holatlar eski joyiga, istak navbatga qaytadi. Natija: (qaytgan odam, o'qib bo'lgan odam)."""
+    qolmasa - xatning o'zi), holatlar eski joyiga qaytadi. tikla - qaror matni bilan yuborilmagan holatda qoladi, aks holda
+    istak navbatga qaytadi. Natija: (qaytgan odam, o'qib bo'lgan odam)."""
     conn = hpcup._connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -380,7 +398,7 @@ def qaytar(yid=None, jonatma=None):
         rows.sort(key=lambda x: -x["id"])
         birga, q, o = {r["id"] for r in rows}, set(), set()
         for y in rows:
-            a, b = _qaytar1(conn, y, birga)
+            a, b = _qaytar1(conn, y, birga, tikla)
             q |= a
             o |= b
         conn.commit()
@@ -398,6 +416,7 @@ def _istak_och(conn, d, kim):
     nom = str(d.get("nom") or "").strip()[:80]
     if len(nom) < 3:
         raise Xato("nom")
+    nom = nom[0].upper() + nom[1:]
     tur = d.get("tur") if d.get("tur") in TURLAR else "taklif"
     tav = d.get("tavsiya") if d.get("tavsiya") in HOLATLAR else None
     return conn.execute("INSERT INTO istak (nom, izoh, tur, bolim, holat, qoralama, tavsiya, sabab, fakt, qaror, shoshilinch, kim, vaqt)"
@@ -707,7 +726,7 @@ def _bajar(b):
     if op == "jonat":
         return jonat(b.get("belgilar"))
     if op == "qaytar":
-        q, o = qaytar(b.get("yubor"), b.get("jonatma"))
+        q, o = qaytar(b.get("yubor"), b.get("jonatma"), tikla=True)
         return {"qaytgan": q, "oqilgan": o}
     if op == "korik":
         return {"korik": korik()}
