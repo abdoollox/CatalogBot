@@ -201,6 +201,15 @@ async def alert_admins(kalit, matn, oraliq=3600):
             logging.warning("Adminga ogohlantirish bormadi (%s): %s", uid, e)
 
 
+def odam_ketgan(e):
+    """Odam botni bloklagan yoki hisobini o'chirgan - bu bot nosozligi emas, adminga aytilmaydi.
+
+    Faqat shu ikki holat: "Forbidden" baza guruhidan ham kelishi mumkin (bot guruhdan
+    chiqarilgan bo'lsa) - u haqiqiy nosozlik, u haqda ogohlantirish borishi shart."""
+    m = str(e).lower()
+    return "blocked by the user" in m or "user is deactivated" in m
+
+
 # --- BOT MATNLARI (uch tilda) ---
 # Foydalanuvchi /start da tilni bir marta tanlaydi; keyin BARCHA xabarlar
 # va filmlar shu tilda boradi.
@@ -656,6 +665,9 @@ async def handle_payload(user, chat_id, payload):
                                reply_markup=sifat_tugmalari(movie_key, lang, origin))
 
     except Exception as e:
+        if odam_ketgan(e):
+            logging.info("Film havolasi: odam botni bloklagan (%s, %s)", chat_id, payload)
+            return
         logging.error(f"Kritik API xatosi: {e}")
         # Foydalanuvchiga texnik matn ko'rsatilmaydi - uning tilida tushunarli xabar,
         # adminlarga esa sababi bilan ogohlantirish.
@@ -770,6 +782,9 @@ async def on_quality_pick(callback: types.CallbackQuery):
         vk_url = movie_data.get("vk_url") if lang == "uz" else None
         await send_film(chat_id, movie_key, lang, vk_url, q, dub)
     except Exception as e:
+        if odam_ketgan(e):
+            logging.info("Film: odam botni bloklagan (%s, %s)", chat_id, payload_clean)
+            return
         logging.error("Film yuborilmadi (%s, %s): %s", payload_clean, q, e)
         try:
             await bot.send_message(chat_id, T(lang)["send_fail"])

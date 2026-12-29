@@ -197,6 +197,42 @@ async def amain():
         main.bot = eski
     check("tanlangan dublyaj fayli yuboriladi", [x["message_id"] for x in sent] == [40, 10])
 
+    # Odam botni bloklagan bo'lsa adminga ogohlantirish bormaydi, haqiqiy nosozlikda boradi
+    xabar, odamga = [], []
+    async def ogoh(kalit, matn, oraliq=3600): xabar.append(matn)
+    async def hech2(*a, **k): return None
+    class Bot2:
+        def __init__(self, xato): self.xato = xato
+        async def send_message(self, chat, text, **k):
+            odamga.append(text)
+            raise Exception(self.xato)
+        async def copy_message(self, **k): raise Exception(self.xato)
+    class Call:
+        data = "sf:hp1:uz:fhd:b:my5"
+        from_user = types.SimpleNamespace(id=5, first_name="A", username=None)
+        message = types.SimpleNamespace(delete=hech2)
+        async def answer(self, *a, **k): return None
+    async def azo(*a, **k): return True
+    eski = (main.bot, main.alert_admins, main.is_subscribed, main.log_user_action)
+    main.alert_admins, main.is_subscribed, main.log_user_action = ogoh, azo, hech2
+    T_S = "Telegram server says - "
+    natija = {}
+    try:
+        for nom, xato in (("blok", T_S + "Forbidden: bot was blocked by the user"),
+                          ("ochirgan", T_S + "Forbidden: user is deactivated"),
+                          ("guruh", T_S + "Forbidden: bot was kicked from the supergroup chat"),
+                          ("fayl", T_S + "Bad Request: message to copy not found")):
+            main.bot = Bot2(xato)
+            del xabar[:]
+            await main.handle_payload(Call.from_user, 5, "watch_hp1_uz")
+            a1 = len(xabar)
+            await main.on_quality_pick(Call())
+            natija[nom] = (a1, len(xabar) - a1)
+    finally:
+        main.bot, main.alert_admins, main.is_subscribed, main.log_user_action = eski
+    check("botni bloklagan / o'chirilgan odam haqida adminga xabar yo'q", natija["blok"] == (0, 0) and natija["ochirgan"] == (0, 0))
+    check("haqiqiy nosozlikda adminga xabar boradi", natija["guruh"] == (1, 1) and natija["fayl"] == (1, 1))
+
     print("O'tdi: %d, xato: %d" % (ok, fail))
     return fail
 
