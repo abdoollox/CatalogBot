@@ -84,7 +84,6 @@ asyncio.run(AI.tahlil())
 kir = {g["id"]: g for g in soxta.kirish}
 check("qoralamasi borga qayta so'ralmaydi", kir[1]["qoralama_kerak"] is False)
 check("eski qoralama saqlanib qoldi", AI.natija()["goyalar"]["1"]["qoralama"].startswith("Rahmat"))
-check("tahlil qilinmagan g'oya yo'q", AI._yangi_bormi() is False)
 
 # Panel manzili
 class Req:

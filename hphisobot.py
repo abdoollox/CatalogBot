@@ -122,9 +122,14 @@ def hisob(bugun=None):
                 qosh("sabab", _tk_kun(r["left_at"]), r["user_id"])
         except Exception:
             pass
-        goya = []
+        goya, tayyor = [], set()
         try:
-            goya = [r["vaqt"] for r in conn.execute("SELECT vaqt FROM goya WHERE holat='yangi'")]
+            try:                                     # qaror qilingan, lekin «Yuborish» bosilmagan (hpistak)
+                for r in conn.execute("SELECT goyalar FROM goya_yubor WHERE ketdi IS NULL"):
+                    tayyor.update(json.loads(r["goyalar"] or "[]"))
+            except Exception:
+                pass
+            goya = [r["vaqt"] for r in conn.execute("SELECT id, vaqt FROM goya WHERE holat='yangi'") if r["id"] not in tayyor]
         except Exception:
             pass
         xabarlar = {}
@@ -169,7 +174,7 @@ def hisob(bugun=None):
         except ValueError:
             eski = None
     xab = sorted(({"sarlavha": k, "necha_marta": v[0], "kishi": v[1]} for k, v in xabarlar.items()), key=lambda x: -x["kishi"])[:6]
-    return {"kecha": kecha, "natija": natija, "eng": eng, "goya": len(goya), "goya_eski": eski, "xabarlar": xab}
+    return {"kecha": kecha, "natija": natija, "eng": eng, "goya": len(goya), "goya_eski": eski, "goya_tayyor": len(tayyor), "xabarlar": xab}
 
 
 def _son(n):
@@ -196,6 +201,8 @@ def matn(h, izoh=None):
         if h["goya_eski"]:
             kun = (datetime.now(h["goya_eski"].tzinfo) - h["goya_eski"]).days if h["goya_eski"].tzinfo else None
         q.append("💡 Javob kutayotgan g'oyalar: <b>%d</b>%s" % (h["goya"], " (eng eskisi %d kunlik)" % kun if kun else ""))
+    if h.get("goya_tayyor"):
+        q.append("✉️ Javobi tayyor, lekin yuborilmagan g'oyalar: <b>%d</b>" % h["goya_tayyor"])
     e = h["eng"]
     if e and e["yoq"] > .2:
         q.append("🧭 Yo'lda eng ko'p yo'qotish: %s → %s (8 kunda %d kishidan %d kishi, −%d%%)" % (

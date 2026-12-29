@@ -8,7 +8,7 @@ yuborilmaydi - egasi panelda ko'rib, tahrirlab, «Saqlash» bilan yuboradi (Foks
 
 AI'ga faqat g'oya matni, tili va holati yuboriladi - odam ismi, username, id YUBORILMAYDI.
 Panel: POST /api/goya/ai ({} - holat va natija, {yangila: 1} - tahlilni boshlash), X-Dash-Token.
-Yangi (tahlil qilinmagan) g'oya paydo bo'lsa, fon soatda bir marta o'zi tahlil qiladi.
+Fon tahlili yo'q (2026-12-29): kundalik ish hpistak.py da - g'oyalar istaklarga biriktiriladi.
 """
 
 import asyncio
@@ -22,7 +22,6 @@ import hpcup
 import hphisobot
 
 MODELLAR = ("gemini-3.5-flash", "gemini-flash-lite-latest")     # birinchisi ishlamasa - keyingisi
-SOAT_ORALIQ = 3600
 ENG_KOP = 300                                                  # bir tahlilda eng ko'pi (eng yangilari)
 PROMPT = """Sen Garri Potter ruhidagi Telegram ilovasi («Garri Potter kolleksiyasi») egasining yordamchisisan.
 O'quvchilar ilovaning «Direktor xonasi»ga g'oya yuborishgan. Vazifang:
@@ -78,15 +77,6 @@ def _goyalar():
         rows = conn.execute("SELECT g.id, g.nom, g.batafsil, g.til, g.holat, g.javob, a.qoralama FROM goya g"
                             " LEFT JOIN goya_ai a ON a.goya_id = g.id ORDER BY g.id DESC LIMIT ?", (ENG_KOP,)).fetchall()
         return [dict(r) for r in rows][::-1]
-    finally:
-        conn.close()
-
-
-def _yangi_bormi():
-    conn = hpcup._connect()
-    try:
-        return conn.execute("SELECT 1 FROM goya g LEFT JOIN goya_ai a ON a.goya_id = g.id"
-                            " WHERE a.goya_id IS NULL LIMIT 1").fetchone() is not None
     finally:
         conn.close()
 
@@ -149,13 +139,13 @@ def _saqla(mavzular, chiq, goyalar):
         conn.close()
 
 
-async def _gemini(matn):
+async def _gemini(matn, schema=None):
     import aiohttp
     kalit = hphisobot.ai_kalit()
     if not kalit:
         raise RuntimeError("kalit_yoq")
     body = {"contents": [{"role": "user", "parts": [{"text": matn}]}],
-            "generationConfig": {"responseMimeType": "application/json", "responseSchema": SCHEMA,
+            "generationConfig": {"responseMimeType": "application/json", "responseSchema": schema or SCHEMA,
                                  "temperature": 0.3, "thinkingConfig": {"thinkingLevel": "low"}}}
     oxirgi = None
     async with aiohttp.ClientSession() as s:
@@ -234,20 +224,8 @@ async def api(request):
     return cors(web.json_response(d))
 
 
-async def kuzatuvchi():
-    """Tahlil qilinmagan g'oya bo'lsa - soatda bir marta o'zi tahlil qiladi."""
-    await asyncio.sleep(120)
-    while True:
-        try:
-            if hphisobot.ai_kalit() and await asyncio.to_thread(_yangi_bormi):
-                await tahlil()
-        except Exception as e:
-            logging.error("G'oyalar AI kuzatuvchisi: %s", e)
-        await asyncio.sleep(SOAT_ORALIQ)
-
-
 def register(app, cfg):
     _cfg.update(cfg)
     _init()
     app.router.add_route("*", "/api/goya/ai", api)
-    asyncio.get_event_loop().create_task(kuzatuvchi())
+    # Fon tahlili o'chirildi (2026-12-29): yangi g'oyalarni hpistak istaklarga biriktiradi; bu tahlil faqat eski panel tugmasi bilan

@@ -8,6 +8,7 @@ Panel - POST /api/goya/panel (X-Dash-Token): {} ro'yxat, {id, holat?, javob?} ya
 """
 
 import asyncio
+import json
 import logging
 
 from aiohttp import web
@@ -16,7 +17,8 @@ import hpcup
 
 YOQIQ = True                   # False - faqat adminlarga (ko'rik); hammaga ochish: True (egasi, 2026-11-05)
 BOLIMLAR = ("filmlar", "kutubxona", "xogvarts", "boshqa")
-HOLATLAR = ("yangi", "korildi", "qabul", "rad", "bajarildi")
+# keyin, bor, javob, arxiv - 2026-12-29 dan (hpistak): "keyinroq", "ilovada bor", "javob berildi", "o'qildi" (xatsiz yopilgan)
+HOLATLAR = ("yangi", "korildi", "qabul", "rad", "bajarildi", "keyin", "bor", "javob", "arxiv")
 KUNIGA = 5                     # bir odam kuniga nechta g'oya yubora oladi
 NOM_MAX, MATN_MAX, JAVOB_MAX = 120, 1500, 600
 
@@ -36,6 +38,17 @@ def _init():
         conn.execute("CREATE TABLE IF NOT EXISTS goya (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, nom TEXT NOT NULL,"
                      " batafsil TEXT, bolim TEXT, til TEXT, holat TEXT NOT NULL DEFAULT 'yangi', javob TEXT,"
                      " vaqt TEXT NOT NULL, yangilandi TEXT)")
+        # Istaklar (hpistak.py): bir xil narsa so'ragan g'oyalar guruhi, bog'lanish va yuborish tarixi
+        conn.execute("CREATE TABLE IF NOT EXISTS istak (id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL, izoh TEXT,"
+                     " tur TEXT NOT NULL DEFAULT 'taklif', bolim TEXT, holat TEXT NOT NULL DEFAULT 'yangi', javob TEXT, qoralama TEXT,"
+                     " tavsiya TEXT, sabab TEXT, fakt TEXT, qaror TEXT, shoshilinch INTEGER NOT NULL DEFAULT 0,"
+                     " avto INTEGER NOT NULL DEFAULT 0, eslatma TEXT, tartib INTEGER, kim TEXT, vaqt TEXT NOT NULL, yangilandi TEXT)")
+        conn.execute("CREATE TABLE IF NOT EXISTS goya_istak (goya_id INTEGER PRIMARY KEY, istak_id INTEGER NOT NULL, kim TEXT,"
+                     " ishonch INTEGER, vaqt TEXT)")
+        conn.execute("CREATE INDEX IF NOT EXISTS goya_istak_i ON goya_istak (istak_id)")
+        conn.execute("CREATE TABLE IF NOT EXISTS goya_yubor (id INTEGER PRIMARY KEY AUTOINCREMENT, istak_id INTEGER NOT NULL, nom TEXT,"
+                     " holat TEXT NOT NULL, javob TEXT, vaqt TEXT NOT NULL, goyalar TEXT NOT NULL, xatlar TEXT NOT NULL, istak_oldin TEXT,"
+                     " avto INTEGER NOT NULL DEFAULT 0, alohida INTEGER NOT NULL DEFAULT 0, jonatma INTEGER, ketdi TEXT, qaytdi TEXT)")
         conn.commit()
     finally:
         conn.close()
@@ -94,17 +107,41 @@ def devor(cheklov=40):
     ko'rinsin; formada «qabul qilingan g'oyalar boshqalarga ham ko'rinadi» deb ogohlantiriladi). Rad etilgan/yangi - faqat muallifga."""
     conn = hpcup._connect()
     try:
-        rows = conn.execute("SELECT g.id, g.nom, g.batafsil, g.javob, g.bolim, g.holat, g.yangilandi, g.vaqt, u.first_name, u.house FROM goya g"
-                            " LEFT JOIN users u ON u.user_id = g.user_id WHERE g.holat IN ('qabul', 'bajarildi')"
-                            " ORDER BY COALESCE(g.yangilandi, g.vaqt) DESC LIMIT ?", (int(cheklov) * 2,)).fetchall()
+        rows = conn.execute("SELECT g.id, g.nom, g.batafsil, g.javob, g.bolim, g.holat, g.yangilandi, g.vaqt, g.user_id, u.first_name, u.house,"
+                            " i.id AS istak, i.nom AS inom, i.holat AS iholat, i.javob AS ijavob FROM goya g"
+                            " LEFT JOIN users u ON u.user_id = g.user_id LEFT JOIN goya_istak b ON b.goya_id = g.id"
+                            " LEFT JOIN istak i ON i.id = b.istak_id WHERE g.holat IN ('qabul', 'bajarildi')"
+                            " ORDER BY COALESCE(g.yangilandi, g.vaqt) DESC, g.id").fetchall()
     finally:
         conn.close()
-    stol, dev = [], []
+    stol, dev, guruh = [], [], {}
     for r in rows:
         q = {"id": r["id"], "nom": r["nom"], "bolim": r["bolim"], "ism": hpcup.ism(r["first_name"] or "") or "Sehrgar",
              "house": r["house"] if r["house"] in hpcup.UYLAR else None, "vaqt": r["vaqt"],
-             "batafsil": r["batafsil"] or "", "javob": r["javob"] or ""}
+             "batafsil": "" if r["istak"] else r["batafsil"] or "", "javob": r["javob"] or ""}
+        # Istakka bog'langan yozuvda o'quvchining izohi hammaga ko'rsatilmaydi: u javob uchun yozilgan, e'lon uchun emas.
+        # Bitta istak - bitta qator (60 kishi so'ragan narsa ro'yxatda 60 marta chiqmasin): nomi istakniki, muallifi birinchi
+        # yozgan odam va «+59». Alohida javob olgan (istak qarori boshqa) yozuv o'zicha turadi.
+        if r["istak"] and (r["iholat"] == r["holat"] or (r["iholat"] == "ishda" and r["holat"] == "qabul")):
+            k = (r["istak"], r["holat"])
+            if k in guruh:
+                g = guruh[k]
+                g["_n"].add(r["user_id"])
+                if r["id"] < g["id"]:
+                    g.update(id=r["id"], _ism=q["ism"], house=q["house"], vaqt=q["vaqt"])
+                continue
+            try:
+                j = json.loads(r["ijavob"] or "{}").get("uz") or q["javob"]
+            except ValueError:
+                j = q["javob"]
+            q.update(nom=r["inom"], batafsil="", javob=j, _n={r["user_id"]}, _ism=q["ism"])
+            guruh[k] = q
+        elif r["istak"]:
+            q["javob"] = ""                          # alohida javob - faqat o'sha odamga atalgan gap, hammaga ko'rinmaydi
         (dev if r["holat"] == "bajarildi" else stol).append(q)
+    for q in guruh.values():
+        n, i = len(q.pop("_n")), q.pop("_ism")
+        q["ism"] = i if n == 1 else "%s +%d" % (i, n - 1)
     return {"stol": stol[:cheklov], "devor": dev[:cheklov]}
 
 

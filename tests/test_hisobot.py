@@ -85,6 +85,14 @@ conn.execute("INSERT INTO goya (user_id, nom, holat, vaqt) VALUES (7, 'X', 'yang
 conn.commit(); conn.close()
 t = H.matn(H.hisob(BUGUN))
 check("g'oya qatori va eskiligi", "Javob kutayotgan g'oyalar: <b>1</b> (eng eskisi 3 kunlik)" in t)
+conn = hpcup._connect()
+conn.execute("INSERT INTO goya_yubor (istak_id, nom, holat, javob, vaqt, goyalar, xatlar) VALUES (1, 'X', 'rad', '{}', '', ?, '[]')",
+             ("[%d]" % conn.execute("SELECT MAX(id) FROM goya").fetchone()[0],))
+conn.commit()
+t2 = H.matn(H.hisob(BUGUN))
+check("qarori bor, yuborilmagani alohida qatorda", "Javob kutayotgan" not in t2 and "yuborilmagan g'oyalar: <b>1</b>" in t2)
+conn.execute("DELETE FROM goya_yubor")
+conn.commit(); conn.close()
 
 # AI izohi: matn oxirida, HTML belgilar xavfsiz; kalit yo'q bo'lsa izoh so'ralmaydi
 t3 = H.matn(H.hisob(BUGUN), "• Kanaldan chiqish <ko'paydi> & tekshiring")
