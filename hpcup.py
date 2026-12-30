@@ -19,6 +19,7 @@ import json
 import random
 import sqlite3
 import asyncio
+import threading
 import time
 import logging
 from datetime import datetime, timedelta, timezone
@@ -298,16 +299,58 @@ def season_bounds(moment=None):
 _DM2 = "substr(house, 4 + instr(substr(house, 4), ':'))"
 
 
+# Ulanish har amalda qaytadan ochilmaydi (ochish butun sxemani o'qiydi - so'rovning o'zidan qimmat): close() uni shu
+# OQIMNING ro'yxatiga qaytaradi, _connect() o'sha yerdan oladi. Ro'yxat (bitta emas) - chaqiruvlar ichma-ich ochadi.
+# MUHIM: baza fayli endi doim ochiq (WAL) - jonli hp.db ni cp bilan nusxalash MUMKIN EMAS, faqat sqlite .backup.
+_oqim = threading.local()
+HOVUZ = 3                  # bir oqimda ko'pi bilan shuncha bo'sh ulanish turadi
+
+
+class _Ulanish(sqlite3.Connection):
+    yol = None
+
+    def close(self):
+        """Bazani yopmaydi: tugallanmagan yozuvni bekor qilib, ulanishni shu oqim ro'yxatiga qaytaradi."""
+        try:
+            if self.in_transaction:
+                self.rollback()
+            bosh = _oqim.__dict__.setdefault("bosh", [])
+            if any(c is self for c in bosh):
+                return                       # ikkinchi marta yopildi
+            if self.yol == DB_PATH and len(bosh) < HOVUZ:
+                bosh.append(self)
+                return
+        except sqlite3.Error:
+            pass
+        super().close()
+
+
 def _connect():
+    bosh = _oqim.__dict__.setdefault("bosh", [])
+    while bosh:
+        conn = bosh.pop()
+        if conn.yol == DB_PATH and os.path.exists(DB_PATH):
+            conn.row_factory = sqlite3.Row
+            return conn
+        sqlite3.Connection.close(conn)
     folder = os.path.dirname(DB_PATH)
     if folder and not os.path.isdir(folder):
         os.makedirs(folder, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, timeout=10)
+    conn = sqlite3.connect(DB_PATH, timeout=10, factory=_Ulanish)
+    conn.yol = DB_PATH
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA busy_timeout = 5000")
+    conn.execute("PRAGMA cache_size = -1024")      # ulanish doim turadi - xotirasi 1 MB dan oshmasin
     return conn
+
+
+def _hovuz_yop():
+    """Shu oqimdagi bo'sh ulanishlarni haqiqatan yopadi (migratsiyadan keyin: PRAGMA foreign_keys=OFF qolib ketmasin)."""
+    bosh = _oqim.__dict__.setdefault("bosh", [])
+    while bosh:
+        sqlite3.Connection.close(bosh.pop())
 
 
 # ---------------------------------------------------------------- migratsiya
@@ -782,6 +825,7 @@ def _init(users_json):
         _ensure_season(conn)
     finally:
         conn.close()
+        _hovuz_yop()
     try:
         _sync_questions()
     except Exception as e:

@@ -245,7 +245,11 @@ def test_backup():
     os.makedirs(os.path.join(base, "backups", "daily"))
     import shutil
     shutil.copy(os.path.join(ROOT, "backup_hp.py"), base)
-    shutil.copy(os.environ["HP_DB_PATH"], os.path.join(base, "data", "hp.db"))
+    # Baza doim ochiq turadi (hpcup ulanishlar hovuzi, WAL) - nusxa faqat .backup bilan to'liq bo'ladi
+    manba, nusxa = db(), sqlite3.connect(os.path.join(base, "data", "hp.db"))
+    manba.backup(nusxa)
+    nusxa.close()
+    manba.close()
     with open(os.path.join(base, "data", "users_db.json"), "w") as f:
         f.write("{}")
     for i in range(8):
