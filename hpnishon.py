@@ -115,23 +115,36 @@ def _all(conn, sql, args=()):
         return []
 
 
+_top3_kesh = {}                 # yopilgan hafta -> (vaqt, birinchi uchlik): har nishon so'rovida qayta yig'ilmasin
+TOP3_KESH_S = 3600
+
+
 def _top3(conn, uid):
     """Yopilgan haftalarning birortasida saralanganlar orasida eng ko'p ball to'plagan uchlikdami."""
     if _one(conn, "SELECT 1 FROM galleon_mukofot WHERE user_id=? AND top>0", (uid,)):
         return True
+    hozir = time.monotonic()
     for s in _all(conn, "SELECT DISTINCT p.season_id FROM points p JOIN seasons s ON s.id=p.season_id "
                         "WHERE p.user_id=? AND s.status='closed'", (uid,)):
+        k = _top3_kesh.get(s[0])
+        if k and hozir - k[0] < TOP3_KESH_S:
+            if uid in k[1]:
+                return True
+            continue
         ilk = _all(conn,
                    "SELECT p.user_id FROM points p JOIN users u ON u.user_id=p.user_id "
                    "WHERE p.season_id=? AND u.house IN ('gryffindor','slytherin','ravenclaw','hufflepuff') AND p.user_id>0 "
                    "GROUP BY p.user_id ORDER BY SUM(p.points) DESC, MAX(p.created_at) LIMIT 3", (s[0],))
+        if ilk:                      # bo'sh (baza band bo'lgan ham bo'lishi mumkin) - eslab qolinmaydi
+            _top3_kesh[s[0]] = (hozir, [r[0] for r in ilk])
         if any(r[0] == uid for r in ilk):
             return True
     return False
 
 
-def hisob(conn, uid):
-    """{kod: (bor, kerak)} - bor >= kerak bo'lsa nishon olingan."""
+def hisob(conn, uid, bor=()):
+    """{kod: (bor, kerak)} - bor >= kerak bo'lsa nishon olingan.
+    bor - allaqachon olingan nishonlar: og'irlari (top_3, kurs_*) ular uchun qayta hisoblanmaydi, chaqiruvchi natijasini ishlatmaydi."""
     uid = int(uid)
     filmlar, tillar, serial, kitoblar = set(), set(), False, set()
     for r in _all(conn, "SELECT DISTINCT payload FROM events WHERE user_id=?", (uid,)):
@@ -210,6 +223,7 @@ def hisob(conn, uid):
     # Rekord: kun yakunida birinchi uchlikka berilgan sovrin (hpdars.rekord_yakunla, ref "r:<fan>:<kun>")
     rekord = bool(_one(conn, "SELECT 1 FROM points WHERE user_id=? AND source_ref LIKE 'r:%' LIMIT 1", (uid,))
                   or _one(conn, "SELECT 1 FROM points_arxiv WHERE user_id=? AND source_ref LIKE 'r:%' LIMIT 1", (uid,)))
+    kn = _kurs_n(uid) if any("kurs_%d" % i not in bor for i in (5, 6, 7)) else 0
     return {
         "duel_golib": (1 if duel else 0, 1),
         "rekord_top": (1 if rekord else 0, 1),
@@ -233,7 +247,7 @@ def hisob(conn, uid):
         "streak_7": (min(kun, 7), 7),
         "perfect_week": (min(bexato, BEXATO_KUN), BEXATO_KUN),
         "kubok_golib": (1 if golib else 0, 1),
-        "top_3": (1 if _top3(conn, uid) else 0, 1),
+        "top_3": (1 if "top_3" not in bor and _top3(conn, uid) else 0, 1),
         # Hafta sardori (2026-10-25): biror hafta fakultetida eng ko'p ball to'plagan (hpcup.sardor jadvali)
         "sardor": (1 if _one(conn, "SELECT 1 FROM sardor WHERE user_id=? LIMIT 1", (uid,)) else 0, 1),
         # Professor shogirdi (2026-10-31): biror hafta fan bellashuvida eng ko'p ball olgan (hpcup.shogird jadvali)
@@ -241,9 +255,9 @@ def hisob(conn, uid):
         "homiy": (1 if _one(conn, "SELECT 1 FROM homiy WHERE user_id=?", (uid,)) else 0, 1),
         # Yozuvni hpboost qo'yadi; bu yerda faqat bor-yo'qligi
         "boost": (1 if _one(conn, "SELECT 1 FROM nishon WHERE user_id=? AND code='boost'", (uid,)) else 0, 1),
-        "kurs_5": (1 if _kurs_n(uid) >= 5 else 0, 1),
-        "kurs_6": (1 if _kurs_n(uid) >= 6 else 0, 1),
-        "kurs_7": (1 if _kurs_n(uid) >= 7 else 0, 1),
+        "kurs_5": (1 if kn >= 5 else 0, 1),
+        "kurs_6": (1 if kn >= 6 else 0, 1),
+        "kurs_7": (1 if kn >= 7 else 0, 1),
         "sandiq_1": (min(len(kunlar), 1), 1),
         "sandiq_7": (min(uzun, 7), 7),
         "dost_1": (min(refs, 1), 1),
@@ -259,8 +273,8 @@ def _royxat(uid, seen=False):
     uid = int(uid)
     conn = _db()
     try:
-        h = hisob(conn, uid)
         bor = {r["code"]: r for r in conn.execute("SELECT code, vaqt, korildi FROM nishon WHERE user_id=?", (uid,))}
+        h = hisob(conn, uid, bor)
         hozir = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         yozildi = False
         for kod in KODLAR:
@@ -296,8 +310,8 @@ def _boshqa(uid):
     try:
         if not _one(conn, "SELECT 1 FROM users WHERE user_id=?", (uid,)):
             return {"ok": True, "list": [], "count": 0, "total": len(KODLAR)}
-        h = hisob(conn, uid)
         bor = {r["code"]: r["vaqt"] for r in conn.execute("SELECT code, vaqt FROM nishon WHERE user_id=?", (uid,))}
+        h = hisob(conn, uid, bor)
         hozir = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         yozildi = False
         for kod in KODLAR:

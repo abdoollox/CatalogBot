@@ -140,6 +140,8 @@ def _init():
                      " PRIMARY KEY (user_id, dars, hafta))")
         conn.execute("CREATE TABLE IF NOT EXISTS dars_eslatma ("
                      " user_id INTEGER NOT NULL, tur TEXT NOT NULL, vaqt TEXT NOT NULL, PRIMARY KEY (user_id, tur))")
+        # O'quvchi bo'yicha qidiruv (kurs, nishonlar, eslatmalar): asosiy kalit kun dan boshlanadi - butun jadval o'qilardi
+        conn.execute("CREATE INDEX IF NOT EXISTS dars_bell_odam ON dars_bellashuv (user_id, dars, ms, xato, kun)")
         conn.execute("CREATE TABLE IF NOT EXISTS dars_yakun ("
                      " kun TEXT NOT NULL, dars TEXT NOT NULL, vaqt TEXT NOT NULL, PRIMARY KEY (kun, dars))")
         conn.commit()

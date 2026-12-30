@@ -29,7 +29,9 @@ CREATE TABLE IF NOT EXISTS events (
     payload  TEXT NOT NULL,
     ts       TEXT NOT NULL              -- server vaqti (UTC), "YYYY-MM-DD HH:MM:SS"
 );
-CREATE INDEX IF NOT EXISTS idx_events_user ON events(user_id);
+-- payload ham indeksda: nishonlar odamning hamma yozuvini jadvalga kirmasdan o'qiydi (eski idx_events_user o'rnida)
+CREATE INDEX IF NOT EXISTS idx_events_user_p ON events(user_id, payload);
+DROP INDEX IF EXISTS idx_events_user;
 CREATE INDEX IF NOT EXISTS idx_events_payload ON events(payload);
 """
 IMPORT_KEY = "events_from_json"

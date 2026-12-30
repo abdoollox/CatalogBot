@@ -117,6 +117,11 @@ def _init():
                      " PRIMARY KEY (hafta, user_id))")
         conn.execute("CREATE TABLE IF NOT EXISTS duel_reyting (user_id INTEGER PRIMARY KEY, reyting REAL NOT NULL, oyin INTEGER NOT NULL DEFAULT 0,"
                      " galaba INTEGER NOT NULL DEFAULT 0)")
+        # Shokolad qurbaqa vazifalari va duel sahifasi shular bo'yicha qidiradi (aks holda jadval boshidan oxirigacha o'qiladi)
+        conn.execute("CREATE INDEX IF NOT EXISTS duel_oyin_odam ON duel_oyin (user_id, holat, vaqt)")
+        conn.execute("CREATE INDEX IF NOT EXISTS duel_match_a ON duel_match (a, holat)")
+        conn.execute("CREATE INDEX IF NOT EXISTS duel_match_b ON duel_match (b, holat)")
+        conn.execute("CREATE INDEX IF NOT EXISTS duel_match_golib ON duel_match (golib, holat)")
         # Duel TARIXI (egasi, 2026-10-10): har raund yoziladi - keyin raund-raund qayta ko'rish uchun
         for jadval in ("duel_oyin", "duel_match"):
             if "tarix" not in [r[1] for r in conn.execute("PRAGMA table_info(%s)" % jadval)]:
