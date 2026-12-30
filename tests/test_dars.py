@@ -329,6 +329,7 @@ async def amain():
     c = sqlite3.connect(os.environ["HP_DB_PATH"])
     c.execute("UPDATE dars_bellashuv SET kun=?", (hpdars._kecha(kun),))
     c.commit(); c.close()
+    hpdars._yak["kun"] = None            # qatorlar qo'lda kechaga ko'chirildi - "yakunlangan" belgisi eskirgan
     st, d = await ask(1)
     Y = d["lessons"]["afsun"]["contest"]["yesterday"]
     check("kechagi g'oliblar va o'z o'rni", [x["name"] for x in Y["top"]] == ["Nevill", "Garri", "Germiona"]
@@ -337,6 +338,17 @@ async def amain():
     stats = await hpcup.user_stats(1, season["id"])
     # 2-o'rin uchun +10 ikki marta: sinovda bitta natija ikki xil sanaga ko'chirilgan (ikki kun yakunlandi)
     check("kubokda bellashuv bali 'bell' manbasida", stats["by"].get("bell") == 10 + hpdars.sovrin(2, hpdars._kecha(kun)))      # 2-noyabrdan ballar kam
+    # Yakunlangan kun har so'rovda qayta tekshirilmaydi, 10 daqiqadan keyin va yangi kunda - yana tekshiriladi
+    chaq, asl_y = [], hpdars.yakunla
+    hpdars.yakunla = lambda k_: chaq.append(k_) or asl_y(k_)
+    await ask(1); await ask(2)
+    oraliq = len(chaq)
+    hpdars._yak["t"] -= hpdars.YAK_S
+    await ask(1); await ask(2)
+    hpdars._yak["kun"] = hpdars._kecha(kun)
+    await ask(1); await ask(2)
+    hpdars.yakunla = asl_y
+    check("yakun: ko'pi bilan bir marta tekshiriladi, muddat o'tsa yoki kun almashsa - yana", oraliq <= 1 and len(chaq) == oraliq + 2)
     # Holat keshi: ketma-ket so'rovlar bazani qayta hisoblamaydi
     hpdars._kesh.clear()
     sanoq = {"n": 0}

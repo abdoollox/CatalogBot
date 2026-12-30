@@ -332,6 +332,12 @@ def sovrin(orin, kun):
     return ten if orin <= TOP_N else 0
 
 
+# Oxirgi marta qaysi kuni (va qachon) «yakunlanmagan kun yo'q» chiqqan: holat so'rovi (_ish) shunga qarab qayta
+# tekshirmaydi. Gazeta va hafta yopilishi yakunla() ni to'g'ridan-to'g'ri chaqiradi - ular doim to'liq tekshiradi.
+_yak = {"kun": None, "t": 0.0}
+YAK_S = 600
+
+
 def yakunla(bugun):
     """Tugagan kunlar bellashuvini yakunlaydi: g'oliblarga ball. Takror chaqirilsa - hech narsa qilmaydi."""
     conn = hpcup._connect()
@@ -342,6 +348,8 @@ def yakunla(bugun):
             "WHERE b.kun < ? AND b.ms IS NOT NULL AND NOT EXISTS "
             "(SELECT 1 FROM dars_yakun y WHERE y.kun = b.kun AND y.dars = b.dars) "
             "ORDER BY b.kun DESC LIMIT 12", (bugun,)).fetchall()
+        if not kunlar:
+            _yak.update(kun=bugun, t=time.monotonic())
         for k in kunlar:
             # Avval belgi qo'yiladi: ikki so'rov bir vaqtda kelsa ham ball ikki marta ketmaydi
             cur = conn.execute("INSERT OR IGNORE INTO dars_yakun (kun, dars, vaqt) VALUES (?,?,?)",
@@ -627,7 +635,10 @@ def rekord_yakunla(bugun):
     kecha, berish = _kecha(bugun), []
     conn = hpcup._connect()
     try:
+        bor = {r[0] for r in conn.execute("SELECT dars FROM dars_yakun WHERE kun=?", (kecha,))}
         for dars in DARSLAR:
+            if "rek:" + dars in bor:               # yakunlangan: jadval o'qilmaydi, yozish qulfi ham olinmaydi
+                continue
             top = _rek_top(conn, dars, len(REK_SOVRIN))
             if not top:
                 continue
@@ -795,7 +806,8 @@ def _ish(uid, body):
     if not hpcup._get_house(uid):
         return {"ok": False, "error": "no_house"}
     try:
-        yakunla(kun)
+        if _yak["kun"] != kun or time.monotonic() - _yak["t"] >= YAK_S:
+            yakunla(kun)
         rekord_yakunla(kun)
     except Exception as e:
         logging.error("Bellashuv yakuni: %s", e)
