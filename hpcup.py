@@ -1744,6 +1744,7 @@ def _hall(conn, house, user_id, season_id):
         "ORDER BY pts DESC, u.user_id ASC",
         (season_id, house, int(user_id))).fetchall()
 
+    sar, sho = belgilar()
     active_count = sum(1 for r in rows if r["pts"] >= ACTIVE_MIN_POINTS)
     by_user = _by_source(conn, season_id, "p.user_id", "u.house = ?", (house,))
     members = []
@@ -1756,8 +1757,8 @@ def _hall(conn, house, user_id, season_id):
             "name": first_word[:20],
             "points": r["pts"],
             "me": (r["user_id"] == int(user_id)),
-            "sardor": sardormi(r["user_id"]),
-            "shogird": shogird_fanlari(r["user_id"]),
+            "sardor": r["user_id"] in sar,
+            "shogird": sho.get(r["user_id"], []),
             "active": r["pts"] >= ACTIVE_MIN_POINTS,
             "by": by_user.get(r["user_id"], _empty_by()),
         })
@@ -2638,6 +2639,32 @@ def _chat_one(conn, msg_id, viewer):
     return _chat_reactions(conn, [_chat_row(row)], viewer)[0] if row else None
 
 
+def _xabarlar(conn, house, limit=50, after=None, before=None, since=None, viewer=0):
+    if since is not None:
+        rows = conn.execute(
+            _CHAT_SELECT + "WHERE c.house=? AND c.rev>?" + _hide_test(viewer) +
+            " ORDER BY c.rev ASC LIMIT ?",
+            (house, int(since), limit)).fetchall()
+        return _chat_reactions(conn, [_chat_row(r) for r in rows], viewer)
+    if after is not None:
+        rows = conn.execute(
+            _CHAT_SELECT + "WHERE c.house=? AND c.id>? AND c.deleted=0" + _hide_test(viewer) +
+            " ORDER BY c.id ASC LIMIT ?",
+            (house, int(after), limit)).fetchall()
+        return _chat_reactions(conn, [_chat_row(r) for r in rows], viewer)
+    if before is not None:
+        rows = conn.execute(
+            _CHAT_SELECT + "WHERE c.house=? AND c.id<? AND c.deleted=0" + _hide_test(viewer) +
+            " ORDER BY c.id DESC LIMIT ?",
+            (house, int(before), limit)).fetchall()
+    else:
+        rows = conn.execute(
+            _CHAT_SELECT + "WHERE c.house=? AND c.deleted=0" + _hide_test(viewer) +
+            " ORDER BY c.id DESC LIMIT ?",
+            (house, limit)).fetchall()
+    return _chat_reactions(conn, [_chat_row(r) for r in reversed(rows)], viewer)
+
+
 async def get_chat_messages(house, limit=50, after=None, before=None, since=None, viewer=0):
     """Xona xabarlari, eskisidan yangisiga.
 
@@ -2650,29 +2677,7 @@ async def get_chat_messages(house, limit=50, after=None, before=None, since=None
     def _do():
         conn = _connect()
         try:
-            if since is not None:
-                rows = conn.execute(
-                    _CHAT_SELECT + "WHERE c.house=? AND c.rev>?" + _hide_test(viewer) +
-                    " ORDER BY c.rev ASC LIMIT ?",
-                    (house, int(since), limit)).fetchall()
-                return _chat_reactions(conn, [_chat_row(r) for r in rows], viewer)
-            if after is not None:
-                rows = conn.execute(
-                    _CHAT_SELECT + "WHERE c.house=? AND c.id>? AND c.deleted=0" + _hide_test(viewer) +
-                    " ORDER BY c.id ASC LIMIT ?",
-                    (house, int(after), limit)).fetchall()
-                return _chat_reactions(conn, [_chat_row(r) for r in rows], viewer)
-            if before is not None:
-                rows = conn.execute(
-                    _CHAT_SELECT + "WHERE c.house=? AND c.id<? AND c.deleted=0" + _hide_test(viewer) +
-                    " ORDER BY c.id DESC LIMIT ?",
-                    (house, int(before), limit)).fetchall()
-            else:
-                rows = conn.execute(
-                    _CHAT_SELECT + "WHERE c.house=? AND c.deleted=0" + _hide_test(viewer) +
-                    " ORDER BY c.id DESC LIMIT ?",
-                    (house, limit)).fetchall()
-            return _chat_reactions(conn, [_chat_row(r) for r in reversed(rows)], viewer)
+            return _xabarlar(conn, house, limit, after, before, since, viewer)
         finally:
             conn.close()
     return await asyncio.to_thread(_do)
@@ -2749,21 +2754,25 @@ async def mark_chat_read(house, user_id, msg_id):
     return await asyncio.to_thread(_do)
 
 
+def _xabar_atrofi(conn, house, read_id, viewer, before=15, after=100):
+    old = conn.execute(
+        _CHAT_SELECT + "WHERE c.house=? AND c.id<=? AND c.deleted=0 ORDER BY c.id DESC LIMIT ?",
+        (house, int(read_id), before + 1)).fetchall()
+    new = conn.execute(
+        _CHAT_SELECT + "WHERE c.house=? AND c.id>? AND c.deleted=0 ORDER BY c.id ASC LIMIT ?",
+        (house, int(read_id), after + 1)).fetchall()
+    more, more_new = len(old) > before, len(new) > after
+    rows = list(reversed(old[:before])) + new[:after]
+    return _chat_reactions(conn, [_chat_row(r) for r in rows], viewer), more, more_new
+
+
 async def get_chat_around(house, read_id, viewer, before=15, after=100):
     """Birinchi o'qilmagan xabar atrofi: o'qilganlardan `before` tasi (tushunish uchun)
     va o'qilmaganlardan `after` tasi. (xabarlar, tepada yana bormi, pastda yana bormi)."""
     def _do():
         conn = _connect()
         try:
-            old = conn.execute(
-                _CHAT_SELECT + "WHERE c.house=? AND c.id<=? AND c.deleted=0 ORDER BY c.id DESC LIMIT ?",
-                (house, int(read_id), before + 1)).fetchall()
-            new = conn.execute(
-                _CHAT_SELECT + "WHERE c.house=? AND c.id>? AND c.deleted=0 ORDER BY c.id ASC LIMIT ?",
-                (house, int(read_id), after + 1)).fetchall()
-            more, more_new = len(old) > before, len(new) > after
-            rows = list(reversed(old[:before])) + new[:after]
-            return _chat_reactions(conn, [_chat_row(r) for r in rows], viewer), more, more_new
+            return _xabar_atrofi(conn, house, read_id, viewer, before, after)
         finally:
             conn.close()
     return await asyncio.to_thread(_do)
@@ -2819,18 +2828,49 @@ def _dm_peer(room, user_id):
     return b if a == int(user_id) else a if b == int(user_id) else None
 
 
+def _chat_user(conn, user_id):
+    r = conn.execute("SELECT user_id, COALESCE(first_name, 'Sehrgar') AS name, house, last_seen_at "
+                     "FROM users WHERE user_id=?", (int(user_id),)).fetchone()
+    return {"uid": r["user_id"], "name": r["name"], "house": r["house"],
+            "seen": presence_seen(r["user_id"], r["last_seen_at"])} if r else None
+
+
 async def chat_user(user_id):
     """Chat uchun odam: {uid, name, house} yoki None."""
     def _do():
         conn = _connect()
         try:
-            r = conn.execute("SELECT user_id, COALESCE(first_name, 'Sehrgar') AS name, house, last_seen_at "
-                             "FROM users WHERE user_id=?", (int(user_id),)).fetchone()
-            return {"uid": r["user_id"], "name": r["name"], "house": r["house"],
-                    "seen": presence_seen(r["user_id"], r["last_seen_at"])} if r else None
+            return _chat_user(conn, user_id)
         finally:
             conn.close()
     return await asyncio.to_thread(_do)
+
+
+def _chat_members(conn, house, season_id, viewer=0):
+    where, args = "u.house IN (%s)" % ",".join("?" * len(UYLAR)), list(UYLAR)
+    if house:
+        where, args = "u.house=?", [house]
+    rows = conn.execute(
+        "SELECT u.user_id, COALESCE(u.first_name, 'Sehrgar') AS name, u.house, u.last_seen_at, "
+        "COALESCE(SUM(p.points), 0) AS pts FROM users u "
+        "LEFT JOIN points p ON p.user_id=u.user_id AND p.season_id=? "
+        "WHERE " + where + " AND (u.user_id > 0 OR u.user_id = ?) "
+        "GROUP BY u.user_id ORDER BY pts DESC, u.user_id ASC",
+        [season_id] + args + [int(viewer or 0)]).fetchall()
+    sar, sho = belgilar()
+    return [{"uid": r["user_id"], "name": (r["name"] or "Sehrgar").strip()[:40],
+             "house": r["house"], "points": r["pts"], "sardor": r["user_id"] in sar,
+             "shogird": sho.get(r["user_id"], []),
+             "seen": presence_seen(r["user_id"], r["last_seen_at"])} for r in rows]
+
+
+def chat_members_hozir(house, viewer=0):
+    """chat_members - joriy mavsum bo'yicha, bitta ulanishda (chaqiruvchi o'zi oqimda turibdi)."""
+    conn = _connect()
+    try:
+        return _chat_members(conn, house, _ensure_season(conn)["id"], viewer)
+    finally:
+        conn.close()
 
 
 async def chat_members(house, season_id, viewer=0):
@@ -2838,20 +2878,7 @@ async def chat_members(house, season_id, viewer=0):
     def _do():
         conn = _connect()
         try:
-            where, args = "u.house IN (%s)" % ",".join("?" * len(UYLAR)), list(UYLAR)
-            if house:
-                where, args = "u.house=?", [house]
-            rows = conn.execute(
-                "SELECT u.user_id, COALESCE(u.first_name, 'Sehrgar') AS name, u.house, u.last_seen_at, "
-                "COALESCE(SUM(p.points), 0) AS pts FROM users u "
-                "LEFT JOIN points p ON p.user_id=u.user_id AND p.season_id=? "
-                "WHERE " + where + " AND (u.user_id > 0 OR u.user_id = ?) "
-                "GROUP BY u.user_id ORDER BY pts DESC, u.user_id ASC",
-                [season_id] + args + [int(viewer or 0)]).fetchall()
-            return [{"uid": r["user_id"], "name": (r["name"] or "Sehrgar").strip()[:40],
-                     "house": r["house"], "points": r["pts"], "sardor": sardormi(r["user_id"]),
-                     "shogird": shogird_fanlari(r["user_id"]),
-                     "seen": presence_seen(r["user_id"], r["last_seen_at"])} for r in rows]
+            return _chat_members(conn, house, season_id, viewer)
         finally:
             conn.close()
     return await asyncio.to_thread(_do)
@@ -2914,6 +2941,26 @@ async def chat_dm_list(user_id):
 DM_PRIVACY = ("all", "house", "none")
 
 
+def _dm_state(conn, sender, peer, room):
+    s, p = int(sender), int(peer)
+    if conn.execute("SELECT 1 FROM chat_blocks WHERE user_id=? AND blocked_id=?", (s, p)).fetchone():
+        return "blocked_by_me"
+    if conn.execute("SELECT 1 FROM chat_blocks WHERE user_id=? AND blocked_id=?", (p, s)).fetchone():
+        return "closed"
+    row = conn.execute("SELECT dm_privacy, house FROM users WHERE user_id=?", (p,)).fetchone()
+    privacy = (row["dm_privacy"] if row else None) or "all"
+    if privacy == "all":
+        return "ok"
+    if privacy == "house":
+        mine = conn.execute("SELECT house FROM users WHERE user_id=?", (s,)).fetchone()
+        if mine and row and mine["house"] and mine["house"] == row["house"]:
+            return "ok"
+    if conn.execute("SELECT 1 FROM chat_messages WHERE house=? AND user_id=? LIMIT 1",
+                    (room, p)).fetchone():
+        return "ok"
+    return "closed"
+
+
 async def dm_state(sender, peer, room):
     """sender peer ga shu shaxsiy suhbatda yoza oladimi:
     "ok"; "blocked_by_me" - sender uni bloklagan; "closed" - peer bloklagan yoki
@@ -2922,23 +2969,7 @@ async def dm_state(sender, peer, room):
     def _do():
         conn = _connect()
         try:
-            s, p = int(sender), int(peer)
-            if conn.execute("SELECT 1 FROM chat_blocks WHERE user_id=? AND blocked_id=?", (s, p)).fetchone():
-                return "blocked_by_me"
-            if conn.execute("SELECT 1 FROM chat_blocks WHERE user_id=? AND blocked_id=?", (p, s)).fetchone():
-                return "closed"
-            row = conn.execute("SELECT dm_privacy, house FROM users WHERE user_id=?", (p,)).fetchone()
-            privacy = (row["dm_privacy"] if row else None) or "all"
-            if privacy == "all":
-                return "ok"
-            if privacy == "house":
-                mine = conn.execute("SELECT house FROM users WHERE user_id=?", (s,)).fetchone()
-                if mine and row and mine["house"] and mine["house"] == row["house"]:
-                    return "ok"
-            if conn.execute("SELECT 1 FROM chat_messages WHERE house=? AND user_id=? LIMIT 1",
-                            (room, p)).fetchone():
-                return "ok"
-            return "closed"
+            return _dm_state(conn, sender, peer, room)
         finally:
             conn.close()
     return await asyncio.to_thread(_do)
@@ -2988,12 +3019,43 @@ async def dm_block(user_id, other, on=True):
     return await asyncio.to_thread(_do)
 
 
+def _max_rev(conn, house):
+    return conn.execute("SELECT COALESCE(MAX(rev), 0) FROM chat_messages WHERE house=?",
+                        (house,)).fetchone()[0]
+
+
+async def chat_ochish(house, viewer, peer_id=None, oqilmagandan=False):
+    """Xonani ochish - hammasi bitta ulanishda va bitta navbatda (ilgari 4-6 ta alohida). Tartibi muhim: raqam (rev)
+    ro'yxatdan OLDIN olinadi - oradagi o'zgarish keyingi so'rovda takror kelsa ham ilova uni taniydi, yo'qolmaydi.
+    peer_id - shaxsiy suhbatdosh (bunday odam yo'q bo'lsa None qaytadi); oqilmagandan - birinchi o'qilmagan xabardan."""
+    def _do():
+        conn = _connect()
+        try:
+            out = {}
+            if peer_id is not None:
+                out["peer"] = _chat_user(conn, peer_id)
+                if not out["peer"]:
+                    return None
+            out["rev"] = _max_rev(conn, house)
+            out["read"], out["unread"] = _read_state(conn, house, viewer)
+            if peer_id is not None:
+                out["dm_state"] = _dm_state(conn, viewer, peer_id, house)
+            if out["unread"] and oqilmagandan:
+                out["messages"], out["more"], out["more_new"] = _xabar_atrofi(conn, house, out["read"], viewer)
+            else:
+                out["messages"] = _xabarlar(conn, house, 50, viewer=viewer)
+                out["more"] = len(out["messages"]) == 50
+            return out
+        finally:
+            conn.close()
+    return await asyncio.to_thread(_do)
+
+
 async def chat_max_rev(house):
     def _do():
         conn = _connect()
         try:
-            return conn.execute("SELECT COALESCE(MAX(rev), 0) FROM chat_messages WHERE house=?",
-                                (house,)).fetchone()[0]
+            return _max_rev(conn, house)
         finally:
             conn.close()
     return await asyncio.to_thread(_do)
@@ -3619,6 +3681,21 @@ def shogirdlar():
             conn.close()
         _shogird_kesh["t"] = hozir
     return _shogird_kesh["d"]
+
+
+def belgilar():
+    """({sardor uid lari}, {uid: [fanlar]}) - uzun a'zolar ro'yxati uchun: har a'zoda sardormi/shogird_fanlari chaqirmaslik."""
+    try:
+        sar = {x["uid"] for x in sardorlar().values()}
+    except Exception:
+        sar = set()
+    sho = {}
+    try:
+        for fan, x in sorted(shogirdlar().items()):
+            sho.setdefault(x["uid"], []).append(fan)
+    except Exception:
+        sho = {}
+    return sar, sho
 
 
 def shogird_fanlari(uid):

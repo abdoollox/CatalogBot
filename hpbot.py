@@ -288,6 +288,25 @@ def _web():
     return web
 
 
+def _matn(d):
+    """JSON matn (bayt). Katta javoblarda asyncio.to_thread ICHIDA chaqiriladi: matnga aylantirish paytida
+    bot boshqa hech kimga javob bera olmasdi."""
+    try:
+        return json.dumps(d, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    except UnicodeEncodeError:               # ismda yarim belgi qolgan bo'lsa
+        return json.dumps(d, separators=(",", ":")).encode("utf-8")
+
+
+def _tayyor(web, matn):
+    return web.Response(body=matn, content_type="application/json", charset="utf-8")
+
+
+class _Kutish:
+    """Xonada yangilanish kutayotganlar: ev - uyg'otish hodisasi, xabar - xabarlar necha marta o'zgargani."""
+    def __init__(self):
+        self.ev, self.xabar, self.soni = asyncio.Event(), 0, 0
+
+
 def _init_data_from(request, body=None):
     head = request.headers.get("X-Telegram-Init-Data", "")
     if head:
@@ -678,7 +697,7 @@ def register(dp, bot, app, cfg):
     CHAT_WAIT = 25
     CHAT_LIMIT, CHAT_WINDOW = 5, 10     # 10 soniyada 5 tadan ko'p xabar yo'q
     REACT_LIMIT = 15                    # reaksiya/tahrir/o'chirish - 10 soniyada 15 ta
-    chat_events = {}                    # xona -> asyncio.Event
+    chat_events = {}                    # xona -> _Kutish (faqat hozir kutayotgan odam bor xonalar)
     chat_sent = {}                      # uid -> oxirgi xabarlar vaqti
     chat_acts = {}                      # uid -> oxirgi reaksiya/tahrir/o'chirish vaqti
     chat_cids = {}                      # (uid, cid) -> xabar; qayta yuborishda takror yo'q
@@ -697,10 +716,43 @@ def register(dp, bot, app, cfg):
                 m["cid"] = key[1]
         return messages
 
-    def chat_wake(target):
-        ev = chat_events.pop(target, None)
-        if ev:
-            ev.set()
+    def chat_wake(target, faqat_yozish=False):
+        """Xonada kutib turganlarni uyg'otadi. faqat_yozish - "yozmoqda" belgisi: xabarlar o'zgarmagan,
+        uyg'onganlar bazani qayta so'ramaydi."""
+        k = chat_events.get(target)
+        if k:
+            if not faqat_yozish:
+                k.xabar += 1
+            k.ev.set()
+            k.ev = asyncio.Event()
+
+    async def chat_kut(request, target, uid, wait, **qayerdan):
+        """Yangi xabarlar; yo'q bo'lsa (wait) birortasi yozilguncha kutadi. None - ilova ulanishni uzib ketgan."""
+        if not wait:
+            return await hpcup.get_chat_messages(target, 100, viewer=uid, **qayerdan)
+        # Hodisani so'rovdan OLDIN olamiz: so'rov paytidagi o'zgarish
+        # ham shu hodisani uyg'otadi va yo'qolib qolmaydi.
+        k = chat_events.setdefault(target, _Kutish())
+        k.soni += 1
+        ev, xabar = k.ev, k.xabar
+        try:
+            messages = await hpcup.get_chat_messages(target, 100, viewer=uid, **qayerdan)
+            if messages:
+                return messages
+            uygondi = True
+            try:
+                await asyncio.wait_for(ev.wait(), CHAT_WAIT)
+            except asyncio.TimeoutError:
+                uygondi = False
+            if getattr(request, "transport", True) is None:
+                return None
+            if uygondi and k.xabar == xabar:
+                return []                   # faqat "yozmoqda" uyg'otdi
+        finally:
+            k.soni -= 1
+            if k.soni <= 0 and chat_events.get(target) is k:
+                del chat_events[target]
+        return await hpcup.get_chat_messages(target, 100, viewer=uid, **qayerdan)
 
     _cfg["chat_wake"] = chat_wake
 
@@ -790,13 +842,20 @@ def register(dp, bot, app, cfg):
         house = await hpcup.get_house(uid)      # chatga ballar hisobi kerak emas, faqat fakultet
         admin = uid in (_cfg.get("admin_ids") or ())
         banned = await chat_banned(uid)
+        # O'qish so'rovi ikki yo'l bilan keladi: GET (?room=...) yoki POST {action: "get", room: ...} - ikkinchisida
+        # brauzer har yangi manzil uchun oldindan ruxsat (OPTIONS) so'ramaydi. Javoblari bir xil.
+        oqish = None
+        if request.method == "GET":
+            oqish = request.query
+        elif request.method == "POST" and body and body.get("action") == "get":
+            oqish = {k: str(v) for k, v in body.items() if v is not None and v is not False}
         # Panel uchun: chatni ochib turganlar (o'qilmaganlar sonini so'rash - chat emas)
-        if request.method == "POST" or not request.query.get("counts"):
+        if oqish is None or not oqish.get("counts"):
             hpcup.chat_seen_mark(uid)
 
-        if request.method == "GET":
+        if oqish is not None:
             hpcup.presence_mark(uid, house)
-            if request.query.get("counts"):
+            if oqish.get("counts"):
                 rooms = {"global": "global"}
                 if house and house != hpcup.DIREKTOR:
                     rooms["house"] = house
@@ -806,46 +865,50 @@ def register(dp, bot, app, cfg):
                 counts = await hpcup.chat_unread_counts(uid, rooms)
                 # admin - ilova shu belgi uchun alohida Katta zal xabarlarini so'ramasin
                 return cors(web.json_response({"ok": True, "counts": counts, "admin": bool(admin)}))
-            if request.query.get("dms"):
+            if oqish.get("dms"):
                 dms = await hpcup.chat_dm_list(uid)
                 for d in dms:
                     d["peer"]["online"] = chat_is_online(d["peer"]["uid"])
                 return cors(web.json_response(
                     {"ok": True, "dms": dms, "settings": await hpcup.dm_settings(uid)}))
-            if request.query.get("members"):
-                which = request.query.get("members")
+            if oqish.get("members"):
+                which = oqish.get("members")
                 whose = None if which == "global" else chat_target(which, uid, house, admin) if which.startswith("h:") else house
                 if which != "global" and not whose:
                     return cors(web.json_response({"error": "no_house"}, status=403))
-                season = await hpcup.current_season()
-                members = await hpcup.chat_members(whose, season["id"], uid)
-                for m in members:
-                    m["online"] = chat_is_online(m["uid"])
-                return cors(web.json_response({"ok": True, "members": members}))
-            room = request.query.get("room", "house")
+
+                def _royxat():
+                    members = hpcup.chat_members_hozir(whose, uid)
+                    for m in members:
+                        m["online"] = chat_is_online(m["uid"])
+                    return _matn({"ok": True, "members": members})
+                return cors(_tayyor(web, await asyncio.to_thread(_royxat)))
+            room = oqish.get("room", "house")
             target = chat_target(room, uid, house, admin)
             if not target:
                 return cors(web.json_response({"error": "no_house"}, status=403))
-            peer = None
-            if target.startswith("dm:"):
-                peer = await hpcup.chat_user(hpcup._dm_peer(target, uid))
-                if not peer:
+            peer_id = hpcup._dm_peer(target, uid) if target.startswith("dm:") else None
+            after = chat_int(oqish.get("after"))
+            before = chat_int(oqish.get("before"))
+            since = chat_int(oqish.get("since"))
+            if since is None and before is None and after is None:
+                result = await hpcup.chat_ochish(target, uid, peer_id, bool(oqish.get("unread")))
+                if result is None:
                     return cors(web.json_response({"error": "no_user"}, status=404))
-                peer["online"] = chat_is_online(peer["uid"])
-            after = chat_int(request.query.get("after"))
-            before = chat_int(request.query.get("before"))
-            since = chat_int(request.query.get("since"))
+                result.update({"ok": True, "admin": admin, "banned": banned})
+                if admin:
+                    result["bans"] = [{"uid": k, "until": v} for k, v in chat_ban_cache.items()]
+                if peer_id is not None:
+                    result["peer"]["online"] = chat_is_online(peer_id)
+                result.update(chat_live(target, uid))
+                chat_tag(result["messages"])
+                return cors(web.json_response(result))
+            if peer_id is not None and not await hpcup.chat_user(peer_id):
+                return cors(web.json_response({"error": "no_user"}, status=404))
             if since is not None:
-                # Hodisani so'rovdan OLDIN olamiz: so'rov paytidagi o'zgarish
-                # ham shu hodisani uyg'otadi va yo'qolib qolmaydi.
-                ev = chat_events.setdefault(target, asyncio.Event())
-                messages = await hpcup.get_chat_messages(target, 100, since=since, viewer=uid)
-                if not messages and request.query.get("wait"):
-                    try:
-                        await asyncio.wait_for(ev.wait(), CHAT_WAIT)
-                    except asyncio.TimeoutError:
-                        pass
-                    messages = await hpcup.get_chat_messages(target, 100, since=since, viewer=uid)
+                messages = await chat_kut(request, target, uid, oqish.get("wait"), since=since)
+                if messages is None:
+                    return cors(web.Response(status=204))       # ulanish uzilgan - javobni hech kim olmaydi
                 rev = max([m["rev"] for m in messages] + [since])
                 result = {"ok": True, "messages": chat_tag(messages), "rev": rev,
                           "banned": await chat_banned(uid)}
@@ -855,40 +918,12 @@ def register(dp, bot, app, cfg):
                 messages = await hpcup.get_chat_messages(target, 50, before=before, viewer=uid)
                 return cors(web.json_response(
                     {"ok": True, "messages": chat_tag(messages), "more": len(messages) == 50}))
-            if after is not None:
-                # Hodisani so'rovdan OLDIN olamiz: so'rov paytida yozilgan
-                # xabar ham shu hodisani uyg'otadi va yo'qolib qolmaydi.
-                ev = chat_events.setdefault(target, asyncio.Event())
-                messages = await hpcup.get_chat_messages(target, 100, after=after, viewer=uid)
-                if not messages and request.query.get("wait"):
-                    try:
-                        await asyncio.wait_for(ev.wait(), CHAT_WAIT)
-                    except asyncio.TimeoutError:
-                        pass
-                    messages = await hpcup.get_chat_messages(target, 100, after=after, viewer=uid)
-                return cors(web.json_response(
-                    {"ok": True, "messages": chat_tag(messages), "more_new": len(messages) == 100}))
-            # Raqamni ro'yxatdan OLDIN olamiz: oradagi o'zgarish keyingi so'rovda
-            # takror kelsa ham ilova uni id bo'yicha taniydi, yo'qolmaydi.
-            rev = await hpcup.chat_max_rev(target)
-            read, unread = await hpcup.chat_read_state(target, uid)
-            result = {"ok": True, "rev": rev, "read": read, "unread": unread,
-                      "admin": admin, "banned": banned}
-            if admin:
-                result["bans"] = [{"uid": k, "until": v} for k, v in chat_ban_cache.items()]
-            if peer:
-                result["peer"] = peer
-                result["dm_state"] = await hpcup.dm_state(uid, peer["uid"], target)
-            result.update(chat_live(target, uid))
-            if unread and request.query.get("unread"):
-                # O'qilmagan xabar bor - chat birinchi o'qilmagan xabardan ochiladi.
-                messages, more, more_new = await hpcup.get_chat_around(target, read, uid)
-                result.update({"messages": chat_tag(messages), "more": more, "more_new": more_new})
-            else:
-                messages = await hpcup.get_chat_messages(target, 50, viewer=uid)
-                result.update({"messages": chat_tag(messages), "more": len(messages) == 50})
-            return cors(web.json_response(result))
-            
+            messages = await chat_kut(request, target, uid, oqish.get("wait"), after=after)
+            if messages is None:
+                return cors(web.Response(status=204))
+            return cors(web.json_response(
+                {"ok": True, "messages": chat_tag(messages), "more_new": len(messages) == 100}))
+
         elif request.method == "POST":
             if not body:
                 return cors(web.json_response({"error": "invalid json"}, status=400))
@@ -924,7 +959,7 @@ def register(dp, bot, app, cfg):
                     name = user.get("first_name") or "Sehrgar"
                     chat_typing.setdefault(target, {})[uid] = (
                         time.monotonic() + CHAT_TYPING, name, house)
-                    chat_wake(target)
+                    chat_wake(target, faqat_yozish=True)
                 return cors(web.json_response({"ok": True}))
             if action in ("ban", "unban"):
                 who = chat_int(body.get("uid"))
