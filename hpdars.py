@@ -47,7 +47,7 @@ import hpdokon
 import hpsandiq
 
 _cfg = {}
-_kesh = {}                     # uid -> (vaqt, oxirgi holat javobi)
+_kesh = {}                     # uid -> (vaqt, oxirgi holat javobi - tayyor JSON matni)
 KESH_S = 5
 
 DARS_SONI = 24                 # fanda nechta dars (bosqich); tarixda ko'proq - dars_soni() ga qarang
@@ -138,6 +138,8 @@ def _init():
         conn.execute("CREATE TABLE IF NOT EXISTS dars_rekord ("
                      " user_id INTEGER NOT NULL, dars TEXT NOT NULL, hafta TEXT NOT NULL, ball INTEGER NOT NULL, vaqt TEXT,"
                      " PRIMARY KEY (user_id, dars, hafta))")
+        # Rekordlar fan bo'yicha o'qiladi, asosiy kalit esa user_id dan boshlanadi
+        conn.execute("CREATE INDEX IF NOT EXISTS dars_rekord_fan ON dars_rekord (dars, user_id, ball, vaqt)")
         conn.execute("CREATE TABLE IF NOT EXISTS dars_eslatma ("
                      " user_id INTEGER NOT NULL, tur TEXT NOT NULL, vaqt TEXT NOT NULL, PRIMARY KEY (user_id, tur))")
         # O'quvchi bo'yicha qidiruv (kurs, nishonlar, eslatmalar): asosiy kalit kun dan boshlanadi - butun jadval o'qilardi
@@ -913,6 +915,12 @@ def _ish(uid, body):
     return javob
 
 
+def _ish_matn(uid, body):
+    """(javob, uning JSON matni) - matn ham shu oqimda yasaladi."""
+    res = _ish(uid, body)
+    return res, json.dumps(res)
+
+
 async def api_dars(request):
     cors = _cfg["cors"]
     if request.method == "OPTIONS":
@@ -930,23 +938,25 @@ async def api_dars(request):
     # Holat so'rovi (amalsiz) bir odamdan 5 soniyada bir marta hisoblanadi - qolganiga oxirgi javob qaytadi.
     # Sabab: ilovaning 2026-10-07 dagi nusxasida bosh sahifa holatni to'xtovsiz so'rab turardi (cheksiz halqa).
     amal = (body.get("done") or body.get("start") or body.get("finish") or body.get("quiz") or body.get("grades")
-            or body.get("record") or body.get("records") or body.get("quiz_rek"))
+            or body.get("record") or body.get("records") or body.get("quiz_rek")
+            or body.get("rek_start"))          # 2026-12-31: ro'yxatda yo'q edi - urinish ba'zan boshlanmay, rekord yozilmasdi
     hozir = time.monotonic()
     if not amal:
         eski = _kesh.get(uid)
         if eski and hozir - eski[0] < KESH_S:
-            return cors(web.json_response(eski[1]))
+            return cors(web.json_response(text=eski[1]))
     try:
-        res = await asyncio.to_thread(_ish, uid, body)
+        res, matn = await asyncio.to_thread(_ish_matn, uid, body)
     except Exception as e:
         logging.error("Dars holati hisoblanmadi (%s): %s", uid, e)
         return cors(web.json_response({"ok": False, "error": "server"}, status=500))
-    if len(_kesh) > 5000:
-        _kesh.clear()
+    # Eskirganlari darhol tashlanadi (ilgari 5000 kishi yig'ilguncha turardi: har o'quvchiga ~70 KB, bir kunda o'nlab MB)
+    for k in [k for k, v in list(_kesh.items()) if hozir - v[0] > KESH_S]:
+        _kesh.pop(k, None)
     if amal:
         _kesh.pop(uid, None)           # amaldan keyin holat o'zgardi - keyingi so'rov yangidan hisoblanadi
     else:
-        _kesh[uid] = (hozir, res)
+        _kesh[uid] = (hozir, matn)
     if _cfg.get("log") and res.get("ok"):
         try:
             if res.get("new"):
@@ -956,7 +966,7 @@ async def api_dars(request):
                 await _cfg["log"](user, "bellashuv_%s" % body.get("finish"))
         except Exception as e:
             logging.error("Dars logi yozilmadi: %s", e)
-    return cors(web.json_response(res))
+    return cors(web.json_response(text=matn))
 
 
 def register(app, cfg):

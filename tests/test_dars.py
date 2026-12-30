@@ -363,6 +363,18 @@ async def amain():
     await hpdars.api_dars(Req({}, init="1"))
     hpdars._ish = asl
     check("holat so'rovi keshlanadi, amal - yo'q", sanoq["n"] == 3)
+    # Holat so'ralgandan keyin darhol rekord boshlansa: keshdan javob ketmaydi, urinish serverda boshlanadi
+    hpdars._kesh.clear(); hpdars._rek_bosh.clear()
+    r1 = await hpdars.api_dars(Req({}, init="1"))
+    await hpdars.api_dars(Req({"rek_start": "himoya"}, init="1"))
+    check("rekord holatdan keyin darhol boshlansa ham yoziladi", (1, "himoya") in hpdars._rek_bosh)
+    r2 = await hpdars.api_dars(Req({}, init="1"))
+    check("rekord boshlangach holat to'liq keladi (darslar bilan)", "lessons" in json.loads(r2.body)
+          and json.loads(r1.body)["lessons"] == json.loads(r2.body)["lessons"] and r2.content_type == "application/json")
+    await hpdars.api_dars(Req({}, init="2"))
+    hpdars._kesh[1] = (hpdars._kesh[1][0] - hpdars.KESH_S - 1, hpdars._kesh[1][1])
+    await hpdars.api_dars(Req({}, init="3"))
+    check("eskirgan holat xotirada qolmaydi", 1 not in hpdars._kesh and {2, 3} <= set(hpdars._kesh))
 
     c = sqlite3.connect(os.environ["HP_DB_PATH"])
     ddl = c.execute("SELECT sql FROM sqlite_master WHERE name='points'").fetchone()[0]
