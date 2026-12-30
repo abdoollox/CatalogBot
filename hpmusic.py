@@ -49,6 +49,7 @@ from aiogram import types
 from aiogram.filters import Command
 import emoji
 import catalog
+import hpcup
 from aiogram.exceptions import (TelegramBadRequest, TelegramForbiddenError,
                                 TelegramNetworkError, TelegramRetryAfter)
 
@@ -958,8 +959,11 @@ _like_hits = {}              # user_id -> [vaqtlar]
 
 
 def _db():
-    conn = sqlite3.connect(DB_PATH, timeout=10)
-    conn.execute("PRAGMA busy_timeout = 5000")
+    """Umumiy ulanish (hpcup._connect). Bu modul oddiy kortej kutadi, Row emas."""
+    if DB_PATH != hpcup.DB_PATH:         # sinov alohida bazada
+        return sqlite3.connect(DB_PATH, timeout=10)
+    conn = hpcup._connect()
+    conn.row_factory = None
     return conn
 
 

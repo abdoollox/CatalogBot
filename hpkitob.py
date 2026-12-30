@@ -43,6 +43,7 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 
 import emoji
+import hpcup
 
 import hpfilms          # _topic_of
 import hpmusic          # _tg, make_key/check_key, _galleons
@@ -92,7 +93,12 @@ def _save():
 
 
 def _db():
-    return sqlite3.connect(DB_PATH, timeout=10)
+    """Umumiy ulanish (hpcup._connect). Bu modul oddiy kortej kutadi, Row emas."""
+    if DB_PATH != hpcup.DB_PATH:         # sinov alohida bazada
+        return sqlite3.connect(DB_PATH, timeout=10)
+    conn = hpcup._connect()
+    conn.row_factory = None
+    return conn
 
 
 def _init():

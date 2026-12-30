@@ -14,14 +14,14 @@ API: /api/nishon
 import asyncio
 import datetime as _dt
 import logging
-import os
 import re
 import sqlite3
 import time
 
 from aiohttp import web
 
-DB_PATH = os.getenv("HP_DB_PATH", "/data/hp.db")
+import hpcup
+
 BEXATO_KUN = 5          # «Bexato hafta»: bir haftada shuncha kun tarix bellashuvi xatosiz
 _cfg = {}
 
@@ -56,9 +56,7 @@ _SERIAL = re.compile(r"^(?:web_)?sr_s\d+e\d+_")
 
 
 def _db():
-    conn = sqlite3.connect(DB_PATH, timeout=10)
-    conn.row_factory = sqlite3.Row
-    return conn
+    return hpcup._connect()
 
 
 def _init():

@@ -14,12 +14,12 @@ import json
 import logging
 import os
 import re
-import sqlite3
 import time
 
 from aiohttp import web
 
-DB_PATH = os.getenv("HP_DB_PATH", "/data/hp.db")
+import hpcup
+
 _cfg = {}
 
 KODLAR = ("stag", "doe", "otter", "dog", "horse", "hare", "swan", "phoenix",
@@ -27,9 +27,7 @@ KODLAR = ("stag", "doe", "otter", "dog", "horse", "hare", "swan", "phoenix",
 
 
 def _db():
-    conn = sqlite3.connect(DB_PATH, timeout=10)
-    conn.row_factory = sqlite3.Row
-    return conn
+    return hpcup._connect()
 
 
 def _init():
