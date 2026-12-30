@@ -376,6 +376,8 @@ def _eslatmalar(conn, hafta, xabarlar):
            else "ertalab" if 600 <= daq < SOAT * 60 - 10 else None)
     if not tur:
         return
+    if conn.execute("SELECT 1 FROM pg_eslatma WHERE hafta=? AND tur=?", (hafta, tur)).fetchone():
+        return                                   # yuborilgan - yozish qulfi olinmaydi
     if conn.execute("INSERT OR IGNORE INTO pg_eslatma (hafta, tur) VALUES (?,?)", (hafta, tur)).rowcount < 1:
         return
     if tur == "ertalab" and hafta == BOSH_HAFTA:
@@ -720,6 +722,10 @@ def _dost_yur(conn, m, now):
 
 def _dost_tick(conn, now):
     """Fon aylanasi: muddati o'tgan takliflar va natijasi kelgan poygalar (hech kim ilovani ochmasa ham chat kartasi yangilansin)."""
+    if not conn.execute("SELECT 1 FROM pg_dost WHERE holat='ketmoqda' OR (holat='kutmoqda' AND bosh <= ?) LIMIT 1", (now,)).fetchone():
+        return                                   # qiladigan ish yo'q - yozish qulfi bekorga olinmaydi
+    if not conn.in_transaction:                  # qatorlar qulf ostida o'qiladi: shu lahzada marraga yetgan o'yinchining vaqti yo'qolmasin
+        conn.execute("BEGIN IMMEDIATE")
     for r in conn.execute("SELECT id FROM pg_dost WHERE holat='kutmoqda' AND bosh <= ?", (now,)).fetchall():
         _ozgargan.add(r["id"])
     conn.execute("UPDATE pg_dost SET holat='tugadi', sabab='muddat' WHERE holat='kutmoqda' AND bosh <= ?", (now,))

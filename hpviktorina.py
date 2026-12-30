@@ -167,6 +167,8 @@ def _eslatmalar(conn, hafta, xabarlar):
     tur = "on" if SOAT * 60 - 10 <= daq < SOAT * 60 else "ertalab" if 600 <= daq < SOAT * 60 - 10 else None
     if not tur:
         return
+    if conn.execute("SELECT 1 FROM vk_eslatma WHERE hafta=? AND tur=?", (hafta, tur)).fetchone():
+        return                                   # yuborilgan - yozish qulfi olinmaydi
     if conn.execute("INSERT OR IGNORE INTO vk_eslatma (hafta, tur) VALUES (?,?)", (hafta, tur)).rowcount < 1:
         return
     if tur == "ertalab" and hafta == BOSH_HAFTA:

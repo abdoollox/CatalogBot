@@ -122,6 +122,8 @@ def _init():
         conn.execute("CREATE INDEX IF NOT EXISTS duel_match_a ON duel_match (a, holat)")
         conn.execute("CREATE INDEX IF NOT EXISTS duel_match_b ON duel_match (b, holat)")
         conn.execute("CREATE INDEX IF NOT EXISTS duel_match_golib ON duel_match (golib, holat)")
+        # Fon aylanasi (_tick, har /api/duel so'rovida ham): tugamagan duellar
+        conn.execute("CREATE INDEX IF NOT EXISTS duel_match_ochiq ON duel_match (bosh) WHERE holat<>'tugadi'")
         # Duel TARIXI (egasi, 2026-10-10): har raund yoziladi - keyin raund-raund qayta ko'rish uchun
         for jadval in ("duel_oyin", "duel_match"):
             if "tarix" not in [r[1] for r in conn.execute("PRAGMA table_info(%s)" % jadval)]:
@@ -365,6 +367,8 @@ def _eslatmalar(conn, hafta, xabarlar):
     tur = "on" if SOAT * 60 - 10 <= daq < SOAT * 60 else "ertalab" if 600 <= daq < SOAT * 60 - 10 else None
     if not tur:
         return
+    if conn.execute("SELECT 1 FROM duel_eslatma WHERE hafta=? AND bosqich=0 AND tur=?", (hafta, tur)).fetchone():
+        return                                   # yuborilgan - yozish qulfi olinmaydi
     if conn.execute("INSERT OR IGNORE INTO duel_eslatma (hafta, bosqich, tur) VALUES (?,0,?)", (hafta, tur)).rowcount < 1:
         return
     for r in conn.execute("SELECT user_id FROM duel_qatnash WHERE hafta=?", (hafta,)).fetchall():
@@ -379,7 +383,10 @@ def _tick():
     try:
         _tor_tuz(conn, hafta, berish)
         for i in range(4):                      # g'olib keyingi bosqichga o'tgach u ham tekshiriladi
-            for m in conn.execute("SELECT * FROM duel_match WHERE holat<>'tugadi' AND a IS NOT NULL AND b IS NOT NULL AND bosh<=?", (now,)).fetchall():
+            ochiq = conn.execute("SELECT * FROM duel_match WHERE holat<>'tugadi' AND a IS NOT NULL AND b IS NOT NULL AND bosh<=?", (now,)).fetchall()
+            if not ochiq:
+                break
+            for m in ochiq:
                 _match_yur(conn, m, now, berish)
         _eslatmalar(conn, hafta, xabarlar)
         conn.commit()

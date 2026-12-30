@@ -115,6 +115,9 @@ def _init():
         conn.execute("CREATE INDEX IF NOT EXISTS mj_match_golib ON mj_match (golib, tur, daraja)")
         conn.execute("CREATE INDEX IF NOT EXISTS mj_match_a ON mj_match (a, holat)")
         conn.execute("CREATE INDEX IF NOT EXISTS mj_match_b ON mj_match (b, holat)")
+        # Fon aylanasi (_tick) uchun QISMAN indeks. To'liq (holat, tur) indeks qo'ymang: sahifa so'rovlari ham unga o'tib, sekinlashadi.
+        # So'rovda aynan holat<>'tugadi' sharti bo'lishi kerak - aks holda SQLite bu indeksni ishlatmaydi
+        conn.execute("CREATE INDEX IF NOT EXISTS mj_match_holat ON mj_match (holat, tur) WHERE holat<>'tugadi'")
         conn.execute("CREATE TABLE IF NOT EXISTS mj_turnir (hafta TEXT PRIMARY KEY, hajm INTEGER NOT NULL DEFAULT 0, vaqt TEXT)")
         conn.execute("CREATE TABLE IF NOT EXISTS mj_qatnash (hafta TEXT NOT NULL, user_id INTEGER NOT NULL, vaqt TEXT NOT NULL, PRIMARY KEY (hafta, user_id))")
         conn.execute("CREATE TABLE IF NOT EXISTS mj_eslatma (hafta TEXT NOT NULL, tur TEXT NOT NULL, PRIMARY KEY (hafta, tur))")
@@ -496,7 +499,7 @@ def _tor_tuz(conn, hafta, berish, now):
 
 def _turnir_boshla(conn, now):
     """Vaqti kelgan turnir uchrashuvlarini boshlaydi: to'plamlar shu paytda suratga olinadi."""
-    for m in conn.execute("SELECT * FROM mj_match WHERE tur='turnir' AND holat='kutmoqda' AND a IS NOT NULL AND b IS NOT NULL "
+    for m in conn.execute("SELECT * FROM mj_match WHERE tur='turnir' AND holat<>'tugadi' AND holat='kutmoqda' AND a IS NOT NULL AND b IS NOT NULL "
                           "AND bosh IS NOT NULL AND bosh<=?", (now,)).fetchall():
         _boshlash(conn, m["id"], m["a"], m["b"], max(now, m["bosh"]) + BOSH_KUT + 3)
 
@@ -510,6 +513,8 @@ def _eslatmalar(conn, hafta, xabarlar):
     tur = "on" if SOAT * 60 - 10 <= daq < SOAT * 60 else "ertalab" if 600 <= daq < SOAT * 60 - 10 else None
     if not tur:
         return
+    if conn.execute("SELECT 1 FROM mj_eslatma WHERE hafta=? AND tur=?", (hafta, tur)).fetchone():
+        return                                   # yuborilgan - yozish qulfi olinmaydi
     if conn.execute("INSERT OR IGNORE INTO mj_eslatma (hafta, tur) VALUES (?,?)", (hafta, tur)).rowcount < 1:
         return
     if tur == "ertalab" and hafta == BOSH_HAFTA:
@@ -526,12 +531,17 @@ def _tick(rnd=random):
     try:
         _tor_tuz(conn, hafta, berish, now)
         _turnir_boshla(conn, now)
-        for m in conn.execute("SELECT * FROM mj_match WHERE holat='ketmoqda'").fetchall():
+        for m in conn.execute("SELECT * FROM mj_match WHERE holat<>'tugadi' AND holat='ketmoqda'").fetchall():
             _oyin_yur(conn, m, berish, now, rnd)
-        for r in conn.execute("SELECT id FROM mj_match WHERE tur='dost' AND holat='kutmoqda' AND bosh < ?", (now,)).fetchall():
+        # UPDATE faqat yopiladigani bo'lsa: aks holda har aylanish bekorga yozish qulfini olardi
+        eskirgan = conn.execute("SELECT id FROM mj_match WHERE tur='dost' AND holat<>'tugadi' AND holat='kutmoqda' AND bosh < ?", (now,)).fetchall()
+        for r in eskirgan:
             _ozgargan.add(r["id"])
-        conn.execute("UPDATE mj_match SET holat='tugadi', sabab='muddat' WHERE tur='dost' AND holat='kutmoqda' AND bosh < ?", (now,))
-        conn.execute("UPDATE mj_match SET holat='tugadi', sabab='tashlandi' WHERE holat='ketmoqda' AND tur IN ('mashq','sinov','dost') AND bosh < ?", (now - 3600,))
+        if eskirgan:
+            conn.execute("UPDATE mj_match SET holat='tugadi', sabab='muddat' WHERE tur='dost' AND holat<>'tugadi' AND holat='kutmoqda' AND bosh < ?", (now,))
+        tashlangan = "holat<>'tugadi' AND holat='ketmoqda' AND tur IN ('mashq','sinov','dost') AND bosh < ?"
+        if conn.execute("SELECT 1 FROM mj_match WHERE " + tashlangan + " LIMIT 1", (now - 3600,)).fetchone():
+            conn.execute("UPDATE mj_match SET holat='tugadi', sabab='tashlandi' WHERE " + tashlangan, (now - 3600,))
         _eslatmalar(conn, hafta, xabarlar)
         conn.commit()
     finally:
