@@ -20,6 +20,7 @@ import asyncio
 import logging
 import os
 import re
+import threading
 from datetime import datetime, timedelta
 
 from aiogram import types
@@ -57,12 +58,21 @@ KETMA = [
 _FILM = re.compile(r"^(?:web_|bot_)?[a-z]{2}\d+_(uz|ru|en)")
 
 _cfg = {}
+_sxemali = set()                 # jadvali yaratilgan bazalar
+_sxema_qulf = threading.Lock()
+# Birinchi filmlar xotirada: har 10 daqiqada BOSH dan beri hamma yozuvlar (yuz minglab) emas, faqat yangilari (id > oxirgi)
+# o'qiladi. film: odam -> birinchi film vaqti; None - boshqa hech qachon nomzod bo'lmaydi (eski odam yoki hamma videosini olgan).
+_xot = {"yol": None, "oxirgi": 0, "film": {}, "yangi": set()}
 
 
 def _ulan():
+    """Ulanish. Jadval har baza uchun bir marta yaratiladi, har chaqiruvda emas."""
     conn = hpcup._connect()
-    conn.execute("CREATE TABLE IF NOT EXISTS qollanma_yubor (user_id INTEGER NOT NULL, kalit TEXT NOT NULL, "
-                 "vaqt TEXT NOT NULL, holat TEXT, PRIMARY KEY (user_id, kalit))")
+    if hpcup.DB_PATH not in _sxemali:
+        with _sxema_qulf:
+            conn.execute("CREATE TABLE IF NOT EXISTS qollanma_yubor (user_id INTEGER NOT NULL, kalit TEXT NOT NULL, "
+                         "vaqt TEXT NOT NULL, holat TEXT, PRIMARY KEY (user_id, kalit))")
+            _sxemali.add(hpcup.DB_PATH)
     return conn
 
 
@@ -81,14 +91,28 @@ def _bajardi(conn, uid, sql):
         return False
 
 
-def _keyingi(conn, uid):
-    """Shu odamga navbatdagi video (yuborilmagan va hali bajarilmagan ish) yoki None."""
-    yub = {r["kalit"] for r in conn.execute("SELECT kalit FROM qollanma_yubor WHERE user_id=?", (uid,))}
+def _keyingi(conn, uid, yub):
+    """Shu odamga navbatdagi video (yub - yuborilganlari; ulardan va bajarilgan ishlardan boshqa) yoki None."""
     for v in KETMA:
         if v[0] in yub or _bajardi(conn, uid, v[4]):
             continue
         return v
     return None
+
+
+def _filmlar(conn):
+    """{odam: BOSH dan keyingi birinchi filmi vaqti yoki None} - yozuvlar jadvalining yangi qismi bilan to'ldiriladi."""
+    oxir = conn.execute("SELECT MAX(id) FROM events").fetchone()[0] or 0
+    if _xot["yol"] != (hpcup.DB_PATH, BOSH) or oxir < _xot["oxirgi"]:
+        _xot.update(yol=(hpcup.DB_PATH, BOSH), oxirgi=0, film={}, yangi=set())
+    film = _xot["film"]
+    for r in conn.execute("SELECT user_id, payload, ts FROM events WHERE id > ? AND id <= ? AND ts >= ? AND user_id > 0 ORDER BY id",
+                          (_xot["oxirgi"], oxir, BOSH)):
+        if r["user_id"] not in film and _FILM.match(r["payload"] or ""):
+            film[r["user_id"]] = r["ts"]
+            _xot["yangi"].add(r["user_id"])      # eski odam emasligi hali tekshirilmagan
+    _xot["oxirgi"] = oxir
+    return film
 
 
 def nomzodlar(hozir_utc=None):
@@ -97,20 +121,21 @@ def nomzodlar(hozir_utc=None):
     out = []
     conn = _ulan()
     try:
-        birinchi = {}
-        for r in conn.execute("SELECT user_id, payload, ts FROM events WHERE ts >= ? AND user_id > 0 ORDER BY id", (BOSH,)):
-            if r["user_id"] not in birinchi and _FILM.match(r["payload"] or ""):
-                birinchi[r["user_id"]] = r["ts"]
-        for uid, ts in birinchi.items():
+        film = _filmlar(conn)
+        for uid, ts in film.items():
+            if ts is None:
+                continue
             if hozir_utc - _vaqt(ts) < KUT:
                 continue
             # BOSH dan oldin film olgan bo'lsa - eski odam, olmaydi
-            eski = False
-            for r in conn.execute("SELECT payload FROM events WHERE user_id=? AND ts < ?", (uid, BOSH)):
-                if _FILM.match(r["payload"] or ""):
-                    eski = True
-                    break
-            if eski:
+            if uid in _xot["yangi"]:
+                if any(_FILM.match(r["payload"] or "") for r in conn.execute("SELECT payload FROM events WHERE user_id=? AND ts < ?", (uid, BOSH))):
+                    film[uid] = None
+                    continue
+                _xot["yangi"].discard(uid)
+            yub = conn.execute("SELECT kalit, vaqt, holat FROM qollanma_yubor WHERE user_id=?", (uid,)).fetchall()
+            if {v[0] for v in KETMA} <= {r["kalit"] for r in yub if r["holat"] == "yuborildi"}:
+                film[uid] = None                 # hamma videoni olgan
                 continue
             u = conn.execute("SELECT lang FROM users WHERE user_id=?", (uid,)).fetchone()
             if TILLAR is not None and u is not None and u["lang"] not in TILLAR:
@@ -125,12 +150,12 @@ def nomzodlar(hozir_utc=None):
                               "ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
             if ox and ox["payload"] == "blocked":
                 continue
-            if conn.execute("SELECT 1 FROM qollanma_yubor WHERE user_id=? AND holat='bloklagan'", (uid,)).fetchone():
+            if any(r["holat"] == "bloklagan" for r in yub):
                 continue
-            oxirgi = conn.execute("SELECT MAX(vaqt) AS v FROM qollanma_yubor WHERE user_id=?", (uid,)).fetchone()["v"]
+            oxirgi = max((r["vaqt"] for r in yub), default=None)
             if oxirgi and hozir_utc - _vaqt(oxirgi) < ORALIQ:
                 continue
-            v = _keyingi(conn, uid)
+            v = _keyingi(conn, uid, {r["kalit"] for r in yub})
             if v:
                 out.append((uid, v))
     finally:
