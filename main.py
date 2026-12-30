@@ -3072,6 +3072,7 @@ async def main():
         logging.error(f"BOT KRITIK XATOGA UCHRADI: {e}")
         raise e
     finally:
+        await hpcup.seen_yozib_bol()  # xotiradagi «oxirgi marta ko'ringan» vaqtlar (bir lahzalik ish - birinchi)
         await sheets.yozib_bol()      # jadval navbatida qolgan yozuvlar yo'qolmasin
 
 if __name__ == "__main__":
