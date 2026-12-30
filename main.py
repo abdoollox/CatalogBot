@@ -2718,13 +2718,6 @@ async def _heartbeat():
         await asyncio.sleep(10)
 
 
-async def _xotira_tozalash(oraliq=3600):
-    """Soatda bir marta bo'sh xotirani tizimga qaytaradi - ilgari bu faqat panel ochiq bo'lganda bo'lardi."""
-    while True:
-        await asyncio.sleep(oraliq)
-        await hphovuz.ishga(hphovuz.SHEETS_OQI, hphovuz.xotirani_qaytar)
-
-
 def _watchdog(port, grace=180, every=30, limit=3):
     import urllib.request
     time.sleep(grace)                 # ishga tushish vaqti (tarmoq sekin bo'lishi mumkin)
@@ -3044,7 +3037,6 @@ async def main():
     await site.start()
     logging.info("Veb-server ishga tushdi.")
     asyncio.create_task(_heartbeat())
-    asyncio.create_task(_xotira_tozalash())
     threading.Thread(target=_watchdog, args=(port,), daemon=True).start()
     asyncio.create_task(_watchdog_report())
     
