@@ -12,5 +12,9 @@ RUN pip install --no-cache-dir --default-timeout=60 --retries 10 -r requirements
 # Qolgan barcha kodlarni serverga ko'chirish
 COPY . .
 
+# Xotira (glibc): oqimlar uchun ko'pi bilan 2 ta arena, 256 KB dan katta bo'sh joy tizimga qaytariladi. MALLOC_MMAP_THRESHOLD_
+# ataylab qo'yilmagan: har video bo'lagini alohida ajratish protsessorni band qiladi
+ENV MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=262144
+
 # Botni ishga tushirish buyrug'i (main.py o'rniga o'zingizning asosiy faylingiz nomini yozing)
 CMD ["python", "main.py"]
