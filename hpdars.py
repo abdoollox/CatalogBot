@@ -522,6 +522,8 @@ def _eslatma_nomzodlar(hozir=None):
     conn = hpcup._connect()
     try:
         bor = {(r["user_id"], r["tur"]) for r in conn.execute("SELECT user_id, tur FROM dars_eslatma")}
+        dar = {r["user_id"]: r for r in conn.execute(
+            "SELECT user_id, COALESCE(SUM(daraja),0) AS n, MAX(kun) AS kun FROM dars_daraja GROUP BY user_id")}
         for u in conn.execute("SELECT user_id, sorted_at FROM users WHERE user_id > 0 AND house IS NOT NULL AND sorted_at >= ?", (KURS_ESKI,)).fetchall():
             uid = u["user_id"]
             try:
@@ -530,12 +532,14 @@ def _eslatma_nomzodlar(hozir=None):
                 continue
             if yosh < ESL_KUT:
                 continue
-            d = conn.execute("SELECT COALESCE(SUM(daraja),0) AS n, MAX(kun) AS kun FROM dars_daraja WHERE user_id=?", (uid,)).fetchone()
+            if (uid, "ilk") in bor and (uid, "bell") in bor:
+                continue
+            d = dar.get(uid) or {"n": 0, "kun": None}
             tur = None
             if d["n"] == 0:
                 if yosh < ESL_ESKI:
                     tur = "ilk"
-            elif (d["kun"] or bugun) < bugun and (d["kun"] or "") >= (hozir - timedelta(days=7)).strftime("%Y-%m-%d"):
+            elif (uid, "bell") not in bor and (d["kun"] or bugun) < bugun and (d["kun"] or "") >= (hozir - timedelta(days=7)).strftime("%Y-%m-%d"):
                 k_ = kurs(uid)
                 if k_["n"] >= 2 and not k_["bell"]:              # bellashuv ochilgan (2-kurs), lekin hali qatnashmagan
                     tur = "bell"
