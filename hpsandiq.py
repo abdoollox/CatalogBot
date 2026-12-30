@@ -277,6 +277,35 @@ def _holat(conn, uid, kun, mukofot=None):
     }
 
 
+def _belgilar(conn, uid, kun, tasks, done, task):
+    """done ga hozir bajarilgan topshiriqlarni qo'shadi (server o'zi ko'radiganlari va ilova aytgani)."""
+    # Kunlik savolni server o'zi ko'radi - ilova aytmasa ham
+    if "daily" in tasks and "daily" not in done and _daily_bajarildi(conn, uid, kun):
+        done.append("daily")
+    for t in tasks:                              # server o'zi ko'radigan vazifalar
+        if t in SERVERDA and t not in done and _serverda_bajarildi(conn, uid, kun, t):
+            done.append(t)
+    if task and task in tasks and task not in done and task != "daily" and task not in SERVERDA:
+        done.append(task)
+    return done
+
+
+def _ozgarishsiz(conn, uid, kun, task, ochish):
+    """Ko'p so'rovlar faqat holatni so'raydi: yoziladigan narsa bo'lmasa holat yozish qulfisiz qaytadi, aks holda None."""
+    row = conn.execute("SELECT done, bosqich, ochildi FROM sandiq WHERE user_id=? AND kun=?", (uid, kun)).fetchone()
+    if not row:
+        return None
+    oldin = json.loads(row["done"])
+    tasks = _topshiriqlar(conn, uid, kun)
+    done = _belgilar(conn, uid, kun, tasks, list(oldin), task)
+    n = len([t for t in tasks if t in done])
+    if done != oldin or (row["bosqich"] < len(BOSQICH) and n >= BOSQICH[row["bosqich"]][0]):
+        return None
+    if ochish and n >= len(tasks) and not row["ochildi"]:
+        return None
+    return _holat(conn, uid, kun)
+
+
 def _ish(uid, task=None, ochish=False):
     """Bitta tranzaksiyada: topshiriqni belgilash / sandiqni ochish. Holatni qaytaradi."""
     uid = int(uid)
@@ -285,22 +314,21 @@ def _ish(uid, task=None, ochish=False):
     mukofot = None
     ball = []                       # [(ref, pts)] - tranzaksiyadan keyin yoziladi
     try:
-        if not hpcup._get_house(uid):
+        u = conn.execute("SELECT house FROM users WHERE user_id=?", (uid,)).fetchone()
+        if not u or not u["house"]:
             return {"ok": False, "error": "no_house"}
+        tayyor = _ozgarishsiz(conn, uid, kun, task, ochish)
+        if tayyor:
+            return tayyor
+        # Yozish qulfi O'QISHDAN OLDIN olinadi va qator qayta o'qiladi: bir vaqtda kelgan ikki topshiriq bir-birining
+        # belgisini o'chirib yubormasin (done butun ro'yxat bo'lib yoziladi)
+        conn.execute("BEGIN IMMEDIATE")
         conn.execute("INSERT OR IGNORE INTO sandiq (user_id, kun) VALUES (?,?)", (uid, kun))
         row = conn.execute("SELECT done, bosqich, ochildi FROM sandiq WHERE user_id=? AND kun=?", (uid, kun)).fetchone()
         done = json.loads(row["done"])
         tasks = _topshiriqlar(conn, uid, kun)
         bosqich = row["bosqich"]
-
-        # Kunlik savolni server o'zi ko'radi - ilova aytmasa ham
-        if "daily" in tasks and "daily" not in done and _daily_bajarildi(conn, uid, kun):
-            done.append("daily")
-        for t in tasks:                              # server o'zi ko'radigan vazifalar
-            if t in SERVERDA and t not in done and _serverda_bajarildi(conn, uid, kun, t):
-                done.append(t)
-        if task and task in tasks and task not in done and task != "daily" and task not in SERVERDA:
-            done.append(task)
+        _belgilar(conn, uid, kun, tasks, done, task)
         n = len([t for t in tasks if t in done])
         while bosqich < len(BOSQICH) and n >= BOSQICH[bosqich][0]:
             ball.append(("%s:%d" % (kun, BOSQICH[bosqich][0]), BOSQICH[bosqich][1]))

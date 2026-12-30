@@ -266,6 +266,41 @@ async def amain():
     sql("UPDATE users SET sorted_at='2026-10-01T00:00:00Z' WHERE user_id=41")
     check("eski o'quvchi (kurslardan oldin saralangan) - odatdagi ro'yxat", not (await ask(41))["first"])
 
+    # ---------- BIR VAQTDA ikki topshiriq: ikkala belgi ham saqlanadi (done butun ro'yxat bo'lib yoziladi) ----------
+    import threading
+    hpsandiq.kun_topshiriqlari = lambda k: ["chat", "share", "chess", "rek", "kitob", "duel_yut"]
+    yoqoldi = 0
+    for i in range(20):
+        sql("DELETE FROM sandiq WHERE user_id=41")
+        hpsandiq._ish(41)                                       # qator bor, bo'sh
+        darvoza, xatolar = threading.Barrier(2), []
+        def belgila(kod):
+            try:
+                darvoza.wait()
+                hpsandiq._ish(41, kod)
+            except Exception as e:
+                xatolar.append(e)
+        ip = [threading.Thread(target=belgila, args=(k_,)) for k_ in ("chat", "share")]
+        for t_ in ip: t_.start()
+        for t_ in ip: t_.join()
+        bor_ = json.loads(sql("SELECT done FROM sandiq WHERE user_id=41")[0][0])
+        yoqoldi += xatolar != [] or set(bor_) != {"chat", "share"}
+    check("bir vaqtda yuborilgan ikki topshiriqning ikkalasi ham saqlanadi", yoqoldi == 0)
+
+    # ---------- Faqat holat so'ralsa bazaga yozilmaydi ----------
+    asl_u, buyruq = hpcup._connect, []
+    def kuzat():
+        c_ = asl_u()
+        c_.set_trace_callback(buyruq.append)
+        return c_
+    hpcup._connect = kuzat
+    d = hpsandiq._ish(41)
+    d2 = hpsandiq._ish(41, "chat")                              # allaqachon bajarilgan topshiriq
+    hpcup._connect = asl_u
+    hpcup._connect().set_trace_callback(None)
+    check("o'zgarish bo'lmasa yozilmaydi, holat to'liq", d["n"] == 2 and d == d2
+          and not [b for b in buyruq if b.split()[0].upper() in ("BEGIN", "INSERT", "UPDATE", "COMMIT")])
+
 
 asyncio.run(amain())
 print("O'tdi: %d, xato: %d" % (ok, fail))
