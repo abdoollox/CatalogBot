@@ -569,7 +569,8 @@ def _holat(uid):
     T0 = _turnir_vaqti(hafta)
     conn = hpcup._connect()
     try:
-        if T0 - ZAL <= now < T0:                 # zalda bo'lganlar ishtirokchi bo'ladi
+        # zalda bo'lganlar ishtirokchi bo'ladi (bor bo'lsa qayta yozilmaydi)
+        if T0 - ZAL <= now < T0 and not conn.execute("SELECT 1 FROM pg_oyinchi WHERE hafta=? AND user_id=?", (hafta, uid)).fetchone():
             conn.execute("INSERT OR IGNORE INTO pg_oyinchi (hafta, user_id, keldi) VALUES (?,?,?)", (hafta, uid, now))
             conn.commit()
         t = conn.execute("SELECT * FROM pg_turnir WHERE hafta=?", (hafta,)).fetchone()

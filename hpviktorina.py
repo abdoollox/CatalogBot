@@ -318,10 +318,10 @@ def _holat(uid, lang="uz"):
     conn = hpcup._connect()
     try:
         # Zalda bo'lganlar ishtirokchi bo'ladi: boshlanishidan ZAL soniya oldindan birinchi savol tugaguncha
-        if T0 - ZAL <= now < T0 + SAVOL_T:
+        # (`keldi` - birinchi kelgan payti; hech qayerda o'qilmaydi, shuning uchun har so'rovda yangilanmaydi)
+        if T0 - ZAL <= now < T0 + SAVOL_T and not conn.execute("SELECT 1 FROM vk_oyinchi WHERE hafta=? AND user_id=?", (hafta, uid)).fetchone():
             conn.execute("INSERT OR IGNORE INTO vk_oyinchi (hafta, user_id, keldi) VALUES (?,?,?)", (hafta, uid, now))
-        conn.execute("UPDATE vk_oyinchi SET keldi=? WHERE hafta=? AND user_id=?", (now, hafta, uid))
-        conn.commit()
+            conn.commit()
         t = conn.execute("SELECT * FROM vk_turnir WHERE hafta=?", (hafta,)).fetchone()
         men = conn.execute("SELECT * FROM vk_oyinchi WHERE hafta=? AND user_id=?", (hafta, uid)).fetchone()
         yozilgan = conn.execute("SELECT COUNT(*) FROM vk_qatnash WHERE hafta=?", (hafta,)).fetchone()[0]

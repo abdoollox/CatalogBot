@@ -307,6 +307,17 @@ async def amain():
     P.YANGI_QOIDA = eski_rejim
     check("kodda rejim hammaga ochiq", KOD_REJIM == "hamma")
 
+    # «Ko'rindi» belgisi: har soniyalik so'rovda emas, 5 soniyada bir yoziladi; zarba yuborilganda - doim
+    d = await ask(1, mashq=1)
+    gid = d["game"]["id"]
+    s1 = db("SELECT a_seen FROM tosh_match WHERE id=?", (gid,))[0][0]
+    await ask(1, oyin=gid)
+    s2 = db("SELECT a_seen FROM tosh_match WHERE id=?", (gid,))[0][0]
+    db("UPDATE tosh_match SET a_seen = a_seen - ? WHERE id=?", (P.KORINDI_YOZ + 1, gid))
+    await ask(1, oyin=gid)
+    s3 = db("SELECT a_seen FROM tosh_match WHERE id=?", (gid,))[0][0]
+    check("ko'rindi belgisi 5 soniyada bir yoziladi", s1 and s1 == s2 and s3 >= s1)
+
     print("Toshchalar: %d ta tekshiruv o'tdi, %d ta xato" % (ok, fail))
     sys.exit(1 if fail else 0)
 

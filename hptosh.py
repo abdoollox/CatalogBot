@@ -53,6 +53,7 @@ ZARBA = 5                     # har o'yinchiga zarbalar
 QOSHIMCHA = 3                 # teng bo'lsa qo'shimcha juft zarbalar (eng ko'pi)
 NAVBAT_T = 30                 # navbat vaqti
 KELMADI_SKIP = 2              # ketma-ket shuncha o'tkazib yuborgan va ko'rinmagan - yutqazadi
+KORINDI_YOZ = 5                # «ko'rindi» belgisi bazaga shuncha soniyada bir marta yoziladi (o'yinda so'rov har soniyada keladi)
 KORINDI_T = 45                # oxirgi so'rovdan shuncha soniya o'tmagan bo'lsa - o'yinda
 PAUZA = 1.2                   # zarba manzarasi tugagach keyingi navbatgacha qo'shimcha kutish
 
@@ -586,7 +587,7 @@ def _ism(conn, uid):
 def _oyin_holat(conn, m, uid, seen, now):
     """O'yin manzarasi ilova uchun. seen - ilova ko'rgan oxirgi zarba raqami (yangi zarba bo'lsa kadrlari beriladi)."""
     men = "a" if m["a"] == uid else "b" if m["b"] == uid else None
-    if men:
+    if men and now - (m[men + "_seen"] or 0) >= KORINDI_YOZ:
         conn.execute("UPDATE tosh_match SET %s_seen=? WHERE id=?" % men, (now, m["id"]))
     javob = {"id": m["id"], "kind": m["tur"], "state": m["holat"], "me": men, "a": _ism(conn, m["a"]) if m["a"] is not None else None,
              "b": _ism(conn, m["b"]) if m["b"] is not None else None, "score": [m["a_ball"], m["b_ball"]], "shots": m["zarba"],
@@ -764,6 +765,7 @@ def _otish(uid, oyin, shot):
             conn.commit()
             return False
         ok = _zarba_ber(conn, m, yon, shot, berish, now)
+        conn.execute("UPDATE tosh_match SET %s_seen=? WHERE id=?" % yon, (now, m["id"]))
         conn.commit()
         _berish_keyin.extend(berish)
         return ok

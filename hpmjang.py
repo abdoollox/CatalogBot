@@ -63,6 +63,7 @@ PAUZA = 4.5                   # raund natijasi ko'rsatiladi, keyin keyingi raund
 BOSH_KUT = 3                  # o'yin boshlanishidan oldin
 KELMADI_SKIP = 2
 KORINDI_T = 45
+KORINDI_YOZ = 5                # «ko'rindi» belgisi bazaga shuncha soniyada bir marta yoziladi (o'yinda so'rov har soniyada keladi)
 DOST_MUDDAT = 1800
 USTUN_BONUS = 2
 YANGI_QOIDA = "hamma"         # 2-qoida: "admin" - faqat admin o'yinlarida (sinov), "hamma" - hamma o'yinlarda (egasi ochdi, 2026-10-25)
@@ -635,7 +636,7 @@ def _ism(conn, uid):
 
 def _oyin_holat(conn, m, uid, now):
     men = "a" if m["a"] == uid else "b" if m["b"] == uid else None
-    if men:
+    if men and now - (m[men + "_seen"] or 0) >= KORINDI_YOZ:
         conn.execute("UPDATE mj_match SET %s_seen=? WHERE id=?" % men, (now, m["id"]))
     tarix = json.loads(m["tarix"] or "[]")
     if m["holat"] != "ketmoqda":
@@ -836,7 +837,7 @@ def _yurish(uid, oyin, hujum=None, javob=None):
                 conn.commit()
                 return False
             _javob_qoy(conn, m, j, berish, now)
-        conn.execute("UPDATE mj_match SET %s_skip=0 WHERE id=?" % yon, (m["id"],))
+        conn.execute("UPDATE mj_match SET %s_skip=0, %s_seen=? WHERE id=?" % (yon, yon), (now, m["id"]))
         m = conn.execute("SELECT * FROM mj_match WHERE id=?", (m["id"],)).fetchone()
         _oyin_yur(conn, m, berish, now)
         conn.commit()

@@ -76,6 +76,7 @@ YOPILISH = 300                 # yozilish turnirdan shuncha oldin yopiladi va to
 KUTISH = 60                    # kelmagan duelchi shuncha soniya kutiladi
 RAUND_T = 20                   # raundga vaqt (tur tanlash + chizish)
 PAUZA = 5                      # raund natijasi ko'rsatiladigan vaqt
+BOR_YOZ = 5                    # duel ketayotganda «arenada» belgisi shuncha soniyada bir marta yoziladi
 BOR = 15                       # oxirgi so'rovdan shuncha soniya o'tmagan bo'lsa - arenada
 BOSQICH_BALL = {16: 5, 8: 10, 4: 20, 2: 30}    # shu bosqichdagi G'ALABA uchun (egasi, 2026-10-10); oldingi bosqichlarga yo'q
 REYTING0, K_JONLI, K_BOT = 1000, 32, 16
@@ -568,7 +569,10 @@ def _arena(uid, mid, tur=None, acc=0, rnd=random):
                     "lives": JON, "rlives": JON, "moved": False, "opp": {"uid": 0, "name": "", "house": None, "seed": 0, "here": False},
                     "last": None, "over": not ochiq, "won": False, "why": "bekor", "next": None, "match_left": 0}, berish
         if m["holat"] != "tugadi":
-            conn.execute("UPDATE duel_match SET %s_keldi=? WHERE id=?" % yon, (now, m["id"]))
+            if tur or m["holat"] != "ketmoqda" or now - (m[yon + "_keldi"] or 0) >= BOR_YOZ:
+                conn.execute("UPDATE duel_match SET %s_keldi=? WHERE id=?" % yon, (now, m["id"]))
+            else:
+                conn.execute("BEGIN IMMEDIATE")      # raund qulf ostida hal qilinadi: ikki so'rov bir raundni ikki marta hisoblamasin
             if tur and m["holat"] == "ketmoqda" and now >= (m["r_bosh"] or 0) and m[yon + "_yur"] is None:
                 conn.execute("UPDATE duel_match SET %s_yur=?, %s_acc=? WHERE id=?" % (yon, yon), (tur, acc, m["id"]))
             m = conn.execute("SELECT * FROM duel_match WHERE id=?", (m["id"],)).fetchone()

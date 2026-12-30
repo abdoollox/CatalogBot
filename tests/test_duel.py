@@ -368,6 +368,32 @@ async def amain():
     st, d = await ask(77, accept=tid)
     check("saralanmagan do'st ham Telegram taklifini qabul qiladi", d.get("friend_id") == tid and hpduel.taklif_info(tid) is None)
 
+    # ---------- Bir vaqtda ikki so'rov: raund bir marta hal qilinadi; «arenada» belgisi har so'rovda yozilmaydi ----------
+    import threading
+    ikki = 0
+    for i in range(15):
+        now = hpduel._ep()
+        db("INSERT INTO duel_match (hafta, bosqich, joy, a, b, a_seed, b_seed, bosh, holat, raund, r_bosh, a_jon, b_jon, a_keldi, b_keldi, a_yur, a_acc, b_yur, b_acc) "
+           "VALUES (?,2,0,1,2,1,2,?,'ketmoqda',1,?,5,5,?,?,'hujum',90,'hiyla',60)", ("dost:sinov%d" % i, now - 20, now - 2, now, now))
+        rid = db("SELECT MAX(id) FROM duel_match")[0][0]
+        darvoza, xatolar = threading.Barrier(2), []
+        def sora(u_):
+            try:
+                darvoza.wait()
+                hpduel._arena(u_, rid)
+            except Exception as e:
+                xatolar.append(e)
+        ip = [threading.Thread(target=sora, args=(u_,)) for u_ in (1, 2)]
+        for t_ in ip: t_.start()
+        for t_ in ip: t_.join()
+        r_ = db("SELECT a_jon, b_jon, raund, tarix, a_keldi FROM duel_match WHERE id=?", (rid,))[0]
+        ikki += xatolar != [] or r_[:3] != (5, 4, 2) or len(json.loads(r_[3])) != 1 or r_[4] != now
+    check("bir vaqtda kelgan ikki so'rov raundni bir marta hal qiladi, belgi 5 s ichida qayta yozilmaydi", ikki == 0)
+    db("UPDATE duel_match SET a_keldi = a_keldi - ? WHERE id=?", (hpduel.BOR_YOZ + 1, rid))
+    eski_k = db("SELECT a_keldi FROM duel_match WHERE id=?", (rid,))[0][0]
+    hpduel._arena(1, rid)
+    check("«arenada» belgisi eskirsa yangilanadi", db("SELECT a_keldi FROM duel_match WHERE id=?", (rid,))[0][0] > eski_k + hpduel.BOR_YOZ)
+
     print("Duel: %d ta tekshiruv o'tdi, %d ta xato" % (ok, fail))
     return fail
 
