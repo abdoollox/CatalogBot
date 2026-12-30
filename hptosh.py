@@ -100,6 +100,11 @@ def _init():
             if nom.split()[0] not in ust:
                 conn.execute("ALTER TABLE tosh_match ADD COLUMN " + nom)
         conn.execute("CREATE INDEX IF NOT EXISTS tosh_match_hafta ON tosh_match (hafta, bosqich, joy)")
+        # Turnir sahifasi har 3 soniyada so'raladi: har yozilgan odam uchun butun jadval o'qilardi (2026-12-30: bitta so'rov
+        # ~0,1 s protsessor, turnir oldidan server to'lib, ilova qotgan)
+        conn.execute("CREATE INDEX IF NOT EXISTS tosh_match_golib ON tosh_match (golib, tur, daraja)")
+        conn.execute("CREATE INDEX IF NOT EXISTS tosh_match_a ON tosh_match (a, holat)")
+        conn.execute("CREATE INDEX IF NOT EXISTS tosh_match_b ON tosh_match (b, holat)")
         conn.execute("CREATE TABLE IF NOT EXISTS tosh_turnir (hafta TEXT PRIMARY KEY, hajm INTEGER NOT NULL DEFAULT 0, vaqt TEXT)")
         conn.execute("CREATE TABLE IF NOT EXISTS tosh_qatnash (hafta TEXT NOT NULL, user_id INTEGER NOT NULL, vaqt TEXT NOT NULL, PRIMARY KEY (hafta, user_id))")
         conn.execute("CREATE TABLE IF NOT EXISTS tosh_eslatma (hafta TEXT NOT NULL, tur TEXT NOT NULL, PRIMARY KEY (hafta, tur))")

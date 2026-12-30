@@ -294,6 +294,10 @@ def season_bounds(moment=None):
 
 # ---------------------------------------------------------------- ulanish
 
+# "dm:5:12" -> "12" (SQL ifodasi, idx_chat_dm2 indeksi bilan aynan bir xil bo'lishi shart)
+_DM2 = "substr(house, 4 + instr(substr(house, 4), ':'))"
+
+
 def _connect():
     folder = os.path.dirname(DB_PATH)
     if folder and not os.path.isdir(folder):
@@ -478,6 +482,9 @@ def _migrate(conn, users_json):
         conn.execute("ALTER TABLE chess_games ADD COLUMN inc INTEGER NOT NULL DEFAULT 0")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_rev ON chat_messages(rev)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_house_rev ON chat_messages(house, rev)")
+    # Shaxsiy suhbat "dm:<kichik>:<katta>" - ikkinchi odam bo'yicha topish uchun (chat_dm_list butun chatni o'qimasin)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_dm2 ON chat_messages(" + _DM2 + ", house, id) "
+                 "WHERE house >= 'dm:' AND house < 'dm;'")
 
     # 1) Eski `points.house` dan foydalanuvchilarni tiklaymiz. Ustun
     #    tushirilgandan keyin bu ma'lumot yo'qoladi, shuning uchun avval.
@@ -2739,10 +2746,13 @@ async def chat_dm_list(user_id):
         try:
             uid = int(user_id)
             rooms = conn.execute(
-                "SELECT house AS room, MAX(id) AS last_id FROM chat_messages "
-                "WHERE deleted=0 AND (house LIKE ? OR house LIKE ?) "
-                "GROUP BY house ORDER BY last_id DESC LIMIT 100",
-                ("dm:%d:%%" % uid, "dm:%%:%d" % uid)).fetchall()
+                "SELECT room, MAX(id) AS last_id FROM ("
+                " SELECT house AS room, id, deleted FROM chat_messages WHERE house >= ? AND house < ? "
+                " UNION ALL "
+                " SELECT house AS room, id, deleted FROM chat_messages INDEXED BY idx_chat_dm2 "
+                " WHERE house >= 'dm:' AND house < 'dm;' AND " + _DM2 + " = ?"
+                ") WHERE deleted=0 GROUP BY room ORDER BY last_id DESC LIMIT 100",
+                ("dm:%d:" % uid, "dm:%d;" % uid, str(uid))).fetchall()
             out = []
             for r in rooms:
                 peer = _dm_peer(r["room"], uid)

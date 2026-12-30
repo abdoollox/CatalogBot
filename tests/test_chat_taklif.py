@@ -80,6 +80,19 @@ async def amain():
     m7 = await hpcup.post_chat_message("global", 1, T, None, tosh=t7)
     await hpcup.eski_takliflarni_ochir("global", 1, m7["id"])
     check("oddiy xabar o'chmaydi; muddati o'tgan taklif o'chadi", not ochirilgan(m6["id"]) and ochirilgan(m3["id"]))
+    # 6) shaxsiy suhbatlar ro'yxati: ikkala tomonda ham chiqadi, begonada yo'q, o'chirilgan xabar hisobga olinmaydi (idx_chat_dm2)
+    await hpcup.post_chat_message("dm:1:3", 1, "Salom", None)
+    await hpcup.post_chat_message("dm:1:3", 3, "Alik", None)
+    m8 = await hpcup.post_chat_message("dm:1:3", 1, "Xato", None)
+    c = hpcup._connect(); c.execute("UPDATE chat_messages SET deleted=1 WHERE id=?", (m8["id"],)); c.commit()
+    reja = " ".join(str(r[3]) for r in c.execute("EXPLAIN QUERY PLAN SELECT id FROM chat_messages INDEXED BY idx_chat_dm2 "
+                    "WHERE house >= 'dm:' AND house < 'dm;' AND " + hpcup._DM2 + " = '3'"))
+    c.close()
+    a, b, d = [await hpcup.chat_dm_list(u) for u in (1, 3, 33)]
+    check("suhbat ikkala odamda ham bor", [x["room"] for x in a] == ["dm:3"] and [x["room"] for x in b] == ["dm:1"])
+    check("oxirgi xabar - o'chirilmagani", a and a[0]["last"]["text"] == "Alik" and b[0]["unread"] == 1)
+    check("begonada yo'q (3 va 33 adashmaydi)", d == [])
+    check("butun chat o'qilmaydi", "SEARCH" in reja and "idx_chat_dm2" in reja)
     print("Chat takliflari: %d ta tekshiruv o'tdi, %d ta xato" % (ok, fail))
     return fail
 
