@@ -8,6 +8,7 @@ KEY_PATH = os.getenv("GOOGLE_KEY_PATH", "google_key.json")
 _ws = None
 _last_try = 0.0
 RETRY_SECONDS = 300   # ulanish bo'lmasa, shuncha vaqtdan keyin qayta urinish
+KUTISH = (10, 120)    # soniya: ulanish va javob. gspread o'zi cheksiz kutadi - osilgan so'rov oqimni band qilib qo'yardi
 
 
 def _configured():
@@ -25,6 +26,8 @@ def _connect():
                   "https://www.googleapis.com/auth/drive"]
         creds = Credentials.from_service_account_file(KEY_PATH, scopes=scopes)
         gc = gspread.authorize(creds)
+        if hasattr(gc, "set_timeout"):        # gspread versiyasi qotirilmagan, eskisida bo'lmasligi mumkin
+            gc.set_timeout(KUTISH)
         _ws = gc.open_by_key(SHEET_ID).worksheet("Logs")
         logging.info("Google Sheets ulandi!")
     except Exception as e:
@@ -70,13 +73,13 @@ async def _boshat(toplash=None):
         await asyncio.sleep(TOPLASH if toplash is None else toplash)
         if not _ws and time.time() - _last_try > RETRY_SECONDS:
             _last_try = time.time()
-            await hphovuz.ishga(hphovuz.SHEETS, _connect)
+            await hphovuz.ishga(hphovuz.SHEETS_YOZ, _connect)
         if not _ws:
             return                    # keyingi yozuvda yana urinadi, navbat saqlanib turadi
         qism = _navbat[:BIR_MARTA]
         del _navbat[:len(qism)]
         try:
-            await hphovuz.ishga(hphovuz.SHEETS, _ws.append_rows, qism, value_input_option="USER_ENTERED")
+            await hphovuz.ishga(hphovuz.SHEETS_YOZ, _ws.append_rows, qism, value_input_option="USER_ENTERED")
             xato = 0
         except Exception as e:
             xato += 1
@@ -258,20 +261,20 @@ async def _refresh():
     global _ws
     async with _read_lock:
         if not _ws and _configured():
-            await hphovuz.ishga(hphovuz.SHEETS, _connect)
+            await hphovuz.ishga(hphovuz.SHEETS_OQI, _connect)
         if _ws:
             try:
-                n, last, nima = await hphovuz.ishga(hphovuz.SHEETS, _sinxron)
+                n, last, nima = await hphovuz.ishga(hphovuz.SHEETS_OQI, _sinxron)
                 _cache["n"], _cache["last"] = n, last
-                _cache["gz"] = await hphovuz.ishga(hphovuz.SHEETS, _gzip)
+                _cache["gz"] = await hphovuz.ishga(hphovuz.SHEETS_OQI, _gzip)
                 _cache["at"] = time.time()
                 logging.info("Sheets keshi: %d qator (%s)", n, nima)
             except Exception as e:
                 logging.error("Sheetsni o'qishda xato: %s", e)
                 _ws = None   # ulanish uzilgan bo'lishi mumkin - keyingi safar qaytadan
-            await hphovuz.ishga(hphovuz.SHEETS, hphovuz.xotirani_qaytar)
+            await hphovuz.ishga(hphovuz.SHEETS_OQI, hphovuz.xotirani_qaytar)
         if _cache["gz"] is None:
-            _cache["gz"] = await hphovuz.ishga(hphovuz.SHEETS, _gzip)
+            _cache["gz"] = await hphovuz.ishga(hphovuz.SHEETS_OQI, _gzip)
         return _cache["gz"]
 
 
@@ -279,7 +282,7 @@ async def read_gz():
     """Panel uchun: Logs varag'ining CSV nusxasi gzip ko'rinishida (bytes) yoki None.
     Eskirgan bo'lsa eski nusxa DARHOL beriladi, yangisi fonda olinadi."""
     if _cache["gz"] is None:
-        _cache["gz"] = await hphovuz.ishga(hphovuz.SHEETS, _gzip)
+        _cache["gz"] = await hphovuz.ishga(hphovuz.SHEETS_OQI, _gzip)
     if _cache["gz"] is None:
         return await _refresh()      # kesh fayli ham yo'q - kutishdan boshqa chora yo'q
     if time.time() - _cache["at"] > CACHE_SECONDS and not _read_lock.locked():

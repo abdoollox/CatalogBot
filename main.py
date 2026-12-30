@@ -2722,7 +2722,7 @@ async def _xotira_tozalash(oraliq=3600):
     """Soatda bir marta bo'sh xotirani tizimga qaytaradi - ilgari bu faqat panel ochiq bo'lganda bo'lardi."""
     while True:
         await asyncio.sleep(oraliq)
-        await hphovuz.ishga(hphovuz.SHEETS, hphovuz.xotirani_qaytar)
+        await hphovuz.ishga(hphovuz.SHEETS_OQI, hphovuz.xotirani_qaytar)
 
 
 def _watchdog(port, grace=180, every=30, limit=3):

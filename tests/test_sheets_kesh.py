@@ -184,6 +184,47 @@ async def main():
     await sheets.append_click(1, "Ism", "@u", "sozlanmagan", "vaqt")
     check("jadval sozlanmagan bo'lsa navbat yig'ilmaydi", not sheets._navbat)
 
+    # 9) Panel uchun o'qish osilib qolsa ham yozuvlar jadvalga tushaveradi (2026-12-31)
+    import threading
+    qoyib, boshlandi = threading.Event(), threading.Event()
+
+    class Osilgan(Sekin):
+        def get(self, rng):
+            boshlandi.set()
+            qoyib.wait(10)
+            return j.get(rng)
+    w = sheets._ws = Osilgan()
+    oqish = asyncio.create_task(sheets._refresh())
+    while not boshlandi.is_set():
+        await asyncio.sleep(0.01)
+    for i in range(5):
+        await sheets.append_click(i, "Ism", "@u", "o%d" % i, "vaqt")
+    await sheets.yozib_bol(2)
+    check("o'qish osilganda ham yozuvlar tartib bilan yoziladi", w.yozildi == ["o%d" % i for i in range(5)] and not oqish.done())
+    qoyib.set()
+    await oqish
+
+    # 10) Ulanishda kutish chegarasi qo'yiladi (gspread o'zi cheksiz kutadi)
+    class Mijoz:
+        kutish = None
+
+        def set_timeout(self, t):
+            self.kutish = t
+
+        def open_by_key(self, k):
+            return self
+
+        def worksheet(self, nom):
+            return nom
+    mijoz = Mijoz()
+    asl = sheets.gspread.authorize, sheets.Credentials
+    sheets.gspread.authorize = lambda creds: mijoz
+    sheets.Credentials = type("C", (), {"from_service_account_file": staticmethod(lambda *a, **k: None)})
+    sheets._connect()
+    sheets.gspread.authorize, sheets.Credentials = asl
+    check("ulanishda kutish chegarasi bor", sheets._ws == "Logs" and mijoz.kutish == sheets.KUTISH)
+    sheets._ws = None
+
 
 asyncio.run(main())
 print("=" * 40)

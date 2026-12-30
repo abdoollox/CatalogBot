@@ -10,7 +10,9 @@ import asyncio
 import functools
 from concurrent.futures import ThreadPoolExecutor
 
-SHEETS = ThreadPoolExecutor(1, thread_name_prefix="sheets")    # bitta: yozuvlar tartibi ham saqlanadi
+# Google jadval: o'qish (panel keshi) va yozish alohida - uzoq yoki osilib qolgan o'qish yozuvlarni to'xtatib qo'ymasin
+SHEETS_OQI = ThreadPoolExecutor(1, thread_name_prefix="sheets-oqi")
+SHEETS_YOZ = ThreadPoolExecutor(1, thread_name_prefix="sheets-yoz")
 VIDEO = ThreadPoolExecutor(2, thread_name_prefix="video")
 RASM = ThreadPoolExecutor(1, thread_name_prefix="rasm")
 
