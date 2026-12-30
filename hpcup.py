@@ -842,15 +842,32 @@ async def init(users_json="/app/users_db.json"):
 
 # ---------------------------------------------------------------- foydalanuvchi
 
-def _touch_user(conn, user_id, first_name=None, username=None):
-    stamp = _utc_iso(now_tk())
+def _toza_nom(first_name=None, username=None):
+    """Telegram ismi va username -> bazadagi ko'rinishi (yo'q bo'lsa None)."""
     clean_name = first_name.strip()[:32].split()[0] if first_name else None
-    
+
     clean_uname = None
     if username:
         clean_uname = username.replace("@", "").strip()
         if clean_uname.lower() in ("yo'q", "none", ""):
             clean_uname = None
+    return clean_name, clean_uname
+
+
+def _touch_kerakmi(conn, user_id, first_name=None, username=None):
+    """_touch_user bazada biror narsani o'zgartiradimi (faqat o'qiydi). Aksariyat so'rovda - yo'q: ism o'sha-o'sha."""
+    r = conn.execute("SELECT first_name, username, house FROM users WHERE user_id=?", (int(user_id),)).fetchone()
+    if not r:
+        return True
+    nom, uname = _toza_nom(first_name, username)
+    return bool((nom and nom != r["first_name"] and r["house"] != DIREKTOR) or (uname and uname != r["username"]))
+
+
+def _touch_user(conn, user_id, first_name=None, username=None):
+    """DIQQAT: bu yozuv chaqiruvchining tranzaksiyasini ham ochadi (xarid, ball chegarasi shunga tayanadi -
+    ikki so'rov bir vaqtda kelsa navbatda turadi), shuning uchun bu yerda "o'zgarmagan" deb o'tkazib yuborilmaydi."""
+    stamp = _utc_iso(now_tk())
+    clean_name, clean_uname = _toza_nom(first_name, username)
 
     if clean_name or clean_uname:
         conn.execute(
@@ -872,8 +889,9 @@ async def touch_user(user_id, first_name=None, username=None):
     def _do():
         conn = _connect()
         try:
-            _touch_user(conn, user_id, first_name, username)
-            conn.commit()
+            if _touch_kerakmi(conn, user_id, first_name, username):
+                _touch_user(conn, user_id, first_name, username)
+                conn.commit()
         finally:
             conn.close()
     return await asyncio.to_thread(_do)
@@ -2712,9 +2730,15 @@ async def mark_chat_read(house, user_id, msg_id):
     def _do():
         conn = _connect()
         try:
+            bor = conn.execute("SELECT last_id FROM chat_reads WHERE user_id=? AND room=?",
+                               (int(user_id), house)).fetchone()
+            if bor and bor["last_id"] >= int(msg_id):
+                return                       # joy oldinga surilmaydi - yozish kerak emas
             top = conn.execute("SELECT COALESCE(MAX(id), 0) FROM chat_messages WHERE house=?",
                                (house,)).fetchone()[0]
             last = min(int(msg_id), top)
+            if bor and bor["last_id"] >= last:
+                return
             conn.execute(
                 "INSERT INTO chat_reads (user_id, room, last_id) VALUES (?,?,?) "
                 "ON CONFLICT(user_id, room) DO UPDATE SET last_id=MAX(last_id, excluded.last_id)",
@@ -3349,8 +3373,11 @@ async def wallet(user_id):
     def _do():
         conn = _connect()
         try:
-            _touch_user(conn, user_id)
-            return _wallet_out(_wallet_row(conn, user_id))
+            row = _wallet_row(conn, user_id)
+            if not row:                      # yangi odam: standart qiymatlar uchun (saqlanmaydi)
+                _touch_user(conn, user_id)
+                row = _wallet_row(conn, user_id)
+            return _wallet_out(row)
         finally:
             conn.close()
     return await asyncio.to_thread(_do)
