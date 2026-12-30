@@ -69,6 +69,31 @@ async def amain():
     await app.h(Req("diag", {"game_id": "abc123", "why": "cover"}))
     await app.h(Req("diag", {"game_id": "abc123", "why": "<b>xak</b>"}))
     check("faqat ro'yxatdagi sabablar", yozuvlar() == ["chess_blok_stuck", "chess_blok_cover"])
+    # Holat (_view) keshi: tasodifiy o'yinlarda har yurishdan keyin taxtadan to'g'ridan-to'g'ri hisoblangani bilan bir xil
+    import random
+    import chess
+    rnd, farq = random.Random(5), 0
+    for i in range(int(os.environ.get("SHAXMAT_OYIN", "12"))):
+        res, _ = hpchess._match(7, 8, {}, 300, 0)
+        gid, b, yur, san = res["game_id"], chess.Board(), [], []
+        for _ in range(rnd.randint(4, 60)):
+            mumkin = list(b.legal_moves)
+            if not mumkin:
+                break
+            m = rnd.choice(mumkin)
+            san.append(b.san(m)); b.push(m); yur.append(m.uci())
+            conn = hpcup._connect()
+            conn.execute("UPDATE chess_games SET moves=? WHERE id=?", (" ".join(yur), gid)); conn.commit()
+            row = hpchess._row(conn, gid)
+            for uid in (7, 8, 99):
+                v = hpchess._view(conn, row, uid, 0)
+                yuradi = (uid == 7) == b.turn and uid != 99
+                farq += (v["fen"], v["san"], v["moves"], v["check"], v["legal"], v["last"], v["ply"]) != (
+                    b.fen(), san, yur, b.is_check(), [x.uci() for x in b.legal_moves] if yuradi else [], yur[-1], len(yur))
+                v["san"].append("x"); v["legal"].append("x")          # javobni o'zgartirish keshga o'tmasin
+            conn.close()
+        conn = hpcup._connect(); conn.execute("UPDATE chess_games SET status='aborted' WHERE id=?", (gid,)); conn.commit(); conn.close()
+    check("holat keshi har yurishda taxta bilan aynan bir xil", farq == 0)
     print("Shaxmat diag: %d ta tekshiruv o'tdi, %d ta xato" % (ok, fail))
     return fail
 

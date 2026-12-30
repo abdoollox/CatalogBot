@@ -31,6 +31,7 @@ import sqlite3
 import time
 from collections import deque
 from datetime import datetime, timedelta
+from functools import lru_cache
 
 import chess
 
@@ -318,6 +319,18 @@ def _player(conn, uid, gid):
             "online": time.monotonic() - _seen.get((gid, uid), -1e9) < ONLINE}
 
 
+@lru_cache(maxsize=256)
+def _taxta(yurishlar):
+    """Yurishlar matnidan (san, fen, shohmi, mumkin yurishlar) - sof natija, shuning uchun eslab qolinadi: bir o'yin holati
+    uzun kutishli so'rovlarda qayta-qayta so'raladi. Taxtaning o'zi saqlanmaydi: durang (takror holat) hisobi uning tarixiga tayanadi."""
+    board, san = chess.Board(), []
+    for u in yurishlar.split():
+        m = chess.Move.from_uci(u)
+        san.append(board.san(m))
+        board.push(m)
+    return tuple(san), board.fen(), board.is_check(), tuple(m.uci() for m in board.legal_moves)
+
+
 def _view(conn, row, uid, now):
     if row["v"] != 2:
         return {"id": row["id"], "v": row["v"], "status": row["status"],
@@ -327,12 +340,7 @@ def _view(conn, row, uid, now):
         _fresh.discard(row["id"])
         _award(row)
     moves = _moves(row)
-    board = chess.Board()
-    san = []
-    for u in moves:
-        m = chess.Move.from_uci(u)
-        san.append(board.san(m))
-        board.push(m)
+    san, fen, shoh, yurishlar = _taxta(" ".join(moves))
     w, b, running = _clock(row, now)
     color = _color_of(row, uid)
     ply = len(moves)
@@ -340,14 +348,14 @@ def _view(conn, row, uid, now):
     active = row["status"] == "active"
     view = {
         "id": row["id"], "v": 2, "status": row["status"], "rev": row["rev"],
-        "fen": board.fen(), "moves": moves, "san": san, "ply": ply, "turn": turn,
+        "fen": fen, "moves": moves, "san": list(san), "ply": ply, "turn": turn,
         "white": _player(conn, row["white_uid"], row["id"]),
         "black": _player(conn, row["black_uid"], row["id"]),
         "you": color, "base": row["base"], "inc": row["inc"],
         "clock": {"w": w, "b": b, "running": running},
         "first_move_left": None,
-        "check": board.is_check(),
-        "legal": [m.uci() for m in board.legal_moves] if active and color == turn else [],
+        "check": shoh,
+        "legal": list(yurishlar) if active and color == turn else [],
         "last": moves[-1] if moves else None,
         "draw_offer": row["draw_offer"] if active else None,
         "can_offer": bool(active and color and ply >= 2 and not row["draw_offer"]
