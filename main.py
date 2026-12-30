@@ -67,6 +67,7 @@ import hppatronus
 import hpsandiq
 import hptayoq
 import hpevents
+import hphovuz
 import threading
 try:
     import hpxat            # xat rasmi (Pillow kerak)
@@ -2479,7 +2480,7 @@ async def api_xat(request):
 
     lang = str(body.get("lang", "uz"))
     try:
-        token = await asyncio.to_thread(hpxat.ensure, uid, user.get("first_name"), lang)
+        token = await hphovuz.ishga(hphovuz.RASM, hpxat.ensure, uid, user.get("first_name"), lang)
     except Exception as e:
         logging.error("Xat rasmini yasashda xato: %s", e)
         return _cors(web.json_response({"ok": False, "error": "server"}, status=500))
@@ -2530,7 +2531,7 @@ async def api_uy(request):
     if house not in hpuy.HOUSES:
         return _cors(web.json_response({"ok": False, "error": "no_house"}))
     try:
-        token = await asyncio.to_thread(hpuy.ensure, uid, user.get("first_name"), lang, house)
+        token = await hphovuz.ishga(hphovuz.RASM, hpuy.ensure, uid, user.get("first_name"), lang, house)
     except Exception as e:
         logging.error("Fakultet rasmini yasashda xato: %s", e)
         return _cors(web.json_response({"ok": False, "error": "server"}, status=500))
@@ -2586,7 +2587,7 @@ async def api_kubok(request):
     jami = next((x.get("total_points") or 0 for x in s.get("houses") or [] if x.get("house") == house), 0)
     mine = (await asyncio.to_thread(hpcup.kubok_men, uid)).get(str(sid), {}).get("ball", 0)
     try:
-        token = await asyncio.to_thread(hpkubok.ensure, uid, user.get("first_name"), lang, house, sid, s.get("number"), jami, mine)
+        token = await hphovuz.ishga(hphovuz.RASM, hpkubok.ensure, uid, user.get("first_name"), lang, house, sid, s.get("number"), jami, mine)
     except Exception as e:
         logging.error("Kubok rasmini yasashda xato: %s", e)
         return _cors(web.json_response({"ok": False, "error": "server"}, status=500))

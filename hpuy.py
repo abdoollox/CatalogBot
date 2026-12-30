@@ -141,7 +141,7 @@ def path_of(token):
 
 
 def ensure(user_id, name, lang, house):
-    """Rasmni (kerak bo'lsa) yasaydi va tokenini qaytaradi. Sinxron - to_thread ichida chaqiring."""
+    """Rasmni (kerak bo'lsa) yasaydi va tokenini qaytaradi. Sinxron - hphovuz.RASM da chaqiring."""
     if house not in HOUSES:
         raise ValueError("fakultet")
     lang = lang if lang in TEXTS else "uz"

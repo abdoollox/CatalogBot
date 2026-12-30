@@ -19,6 +19,7 @@ import time
 from aiohttp import web
 
 import hpcup
+import hphovuz
 
 _cfg = {}
 
@@ -203,7 +204,7 @@ def path_of(token):
 
 
 def ensure(user_id, name, lang, code):
-    """Rasmni (kerak bo'lsa) yasaydi, tokenini qaytaradi. Sinxron - to_thread ichida chaqiring."""
+    """Rasmni (kerak bo'lsa) yasaydi, tokenini qaytaradi. Sinxron - hphovuz.RASM da chaqiring."""
     import hpxat
     if code not in MATN:
         raise ValueError("patronus")
@@ -243,7 +244,7 @@ async def api_share(request):
     if code not in MATN:
         return cors(web.json_response({"ok": False, "error": "no_patronus"}))
     try:
-        token = await asyncio.to_thread(ensure, uid, user.get("first_name"), lang, code)
+        token = await hphovuz.ishga(hphovuz.RASM, ensure, uid, user.get("first_name"), lang, code)
     except Exception as e:
         logging.error("Patronus rasmini yasashda xato: %s", e)
         return cors(web.json_response({"ok": False, "error": "server"}, status=500))

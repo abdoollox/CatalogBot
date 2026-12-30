@@ -47,6 +47,7 @@ from aiogram import types
 from aiogram.filters import Command
 
 import hpfilms
+import hphovuz
 import hpserial          # serial qismlari ham shu pleyerda (egasi, 2026-12-23)
 
 STORE = "/data/pleyer.json"
@@ -567,7 +568,7 @@ async def _oqim(vkey, item, start, end):
         if q:
             n = min(end + 1, q[0] + q[1], pos + 256 * 1024) - pos
             try:
-                data = await asyncio.to_thread(_fayldan, q[2], pos - q[0], n)
+                data = await hphovuz.ishga(hphovuz.VIDEO, _fayldan, q[2], pos - q[0], n)
             except OSError:
                 data = b""
             if len(data) == n:
@@ -629,7 +630,7 @@ async def _tola_yasa(vkey, item):
         try:
             with open(yol + ".tmp", "wb") as f:
                 async for ch in gen:
-                    await asyncio.to_thread(f.write, ch)
+                    await hphovuz.ishga(hphovuz.VIDEO, f.write, ch)
                     soni += len(ch)
         finally:
             await gen.aclose()
@@ -740,7 +741,7 @@ async def tayyorla(vkey):
         out.append("video turi (%s) Windows va ayrim Android'larda ochilmaydi. H.264 bo'lsa hammada ochiladi"
                    % ("H.265" if m["c"] != "avc1" else "10 bit"))
     if qismlar[-1][0] > 0:
-        turlar = await asyncio.to_thread(_ovozlar, qismlar[-1][2])
+        turlar = await hphovuz.ishga(hphovuz.VIDEO, _ovozlar, qismlar[-1][2])
         if turlar & {"ac-3", "ec-3", "dtsc", "dtse", "mlpa", "ac-4"} and "mp4a" not in turlar:
             out.append("ovoz turi (Dolby) ko'p telefonda eshitilmaydi. Ovozi AAC bo'lishi kerak")
     return out

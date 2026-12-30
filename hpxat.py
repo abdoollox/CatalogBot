@@ -193,7 +193,7 @@ def path_of(token):
 
 
 def ensure(user_id, name, lang):
-    """Rasmni (kerak bo'lsa) yasaydi va tokenini qaytaradi. Sinxron - to_thread ichida chaqiring."""
+    """Rasmni (kerak bo'lsa) yasaydi va tokenini qaytaradi. Sinxron - hphovuz.RASM da chaqiring."""
     lang = lang if lang in TEXTS else "uz"
     name = clean_name(name)
     os.makedirs(OUT_DIR, exist_ok=True)

@@ -15,6 +15,8 @@ import time
 
 from aiohttp import web
 
+import hphovuz
+
 _cfg = {}
 HERE = os.path.dirname(os.path.abspath(__file__))
 ART_DIR = os.path.join(HERE, "img", "tayoqcha")
@@ -155,7 +157,7 @@ async def api_share(request):
     if wood not in MATN["woods"] or core not in MATN["cores"] or flex not in MATN["flex"]:
         return cors(web.json_response({"ok": False, "error": "no_wand"}))
     try:
-        token = await asyncio.to_thread(ensure, uid, user.get("first_name"), lang, wood, core, flex)
+        token = await hphovuz.ishga(hphovuz.RASM, ensure, uid, user.get("first_name"), lang, wood, core, flex)
     except Exception as e:
         logging.error("Tayoqcha rasmini yasashda xato: %s", e)
         return cors(web.json_response({"ok": False, "error": "server"}, status=500))

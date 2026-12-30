@@ -1,5 +1,6 @@
 import os, json, time, asyncio, logging
 import gspread
+import hphovuz
 from google.oauth2.service_account import Credentials
 
 SHEET_ID = os.getenv("SHEET_ID", "")
@@ -69,13 +70,13 @@ async def _boshat(toplash=None):
         await asyncio.sleep(TOPLASH if toplash is None else toplash)
         if not _ws and time.time() - _last_try > RETRY_SECONDS:
             _last_try = time.time()
-            await asyncio.to_thread(_connect)
+            await hphovuz.ishga(hphovuz.SHEETS, _connect)
         if not _ws:
             return                    # keyingi yozuvda yana urinadi, navbat saqlanib turadi
         qism = _navbat[:BIR_MARTA]
         del _navbat[:len(qism)]
         try:
-            await asyncio.to_thread(_ws.append_rows, qism, value_input_option="USER_ENTERED")
+            await hphovuz.ishga(hphovuz.SHEETS, _ws.append_rows, qism, value_input_option="USER_ENTERED")
             xato = 0
         except Exception as e:
             xato += 1
@@ -233,35 +234,25 @@ def _sinxron():
     return n, last, "qayta qurildi"
 
 
-def _xotirani_qaytar():
-    """Bo'shatilgan xotirani tizimga qaytaradi (glibc bo'sh joyni o'zida ushlab qolmasin).
-    Ishlamasa (musl yoki boshqa libc) jim o'tamiz - bu optimallashtirish, ishning sharti emas."""
-    try:
-        import ctypes
-        ctypes.CDLL("libc.so.6").malloc_trim(0)
-    except Exception:
-        pass
-
-
 async def _refresh():
     """Keshni yangilaydi va gzip nusxasini qaytaradi. Xato bo'lsa eski nusxa qoladi."""
     global _ws
     async with _read_lock:
         if not _ws and _configured():
-            await asyncio.to_thread(_connect)
+            await hphovuz.ishga(hphovuz.SHEETS, _connect)
         if _ws:
             try:
-                n, last, nima = await asyncio.to_thread(_sinxron)
+                n, last, nima = await hphovuz.ishga(hphovuz.SHEETS, _sinxron)
                 _cache["n"], _cache["last"] = n, last
-                _cache["gz"] = await asyncio.to_thread(_gzip)
+                _cache["gz"] = await hphovuz.ishga(hphovuz.SHEETS, _gzip)
                 _cache["at"] = time.time()
                 logging.info("Sheets keshi: %d qator (%s)", n, nima)
             except Exception as e:
                 logging.error("Sheetsni o'qishda xato: %s", e)
                 _ws = None   # ulanish uzilgan bo'lishi mumkin - keyingi safar qaytadan
-            await asyncio.to_thread(_xotirani_qaytar)
+            await hphovuz.ishga(hphovuz.SHEETS, hphovuz.xotirani_qaytar)
         if _cache["gz"] is None:
-            _cache["gz"] = await asyncio.to_thread(_gzip)
+            _cache["gz"] = await hphovuz.ishga(hphovuz.SHEETS, _gzip)
         return _cache["gz"]
 
 
@@ -269,7 +260,7 @@ async def read_gz():
     """Panel uchun: Logs varag'ining CSV nusxasi gzip ko'rinishida (bytes) yoki None.
     Eskirgan bo'lsa eski nusxa DARHOL beriladi, yangisi fonda olinadi."""
     if _cache["gz"] is None:
-        _cache["gz"] = await asyncio.to_thread(_gzip)
+        _cache["gz"] = await hphovuz.ishga(hphovuz.SHEETS, _gzip)
     if _cache["gz"] is None:
         return await _refresh()      # kesh fayli ham yo'q - kutishdan boshqa chora yo'q
     if time.time() - _cache["at"] > CACHE_SECONDS and not _read_lock.locked():
