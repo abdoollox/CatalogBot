@@ -121,6 +121,9 @@ PAGE = 20000
 CACHE_FILE = os.getenv("SHEETS_CACHE", "/data/logs_cache.csv")
 WIDTH = 7          # ustunlar: User ID, Nickname, Username, Payload, vaqt (UTC), vaqt (Toshkent), kun
 _cache = {"at": 0.0, "gz": None, "n": None, "last": None}
+# Davomli siqish holati: co - siqish oqimi, joy - faylning shu baytigacha siqilgan, uz - gz ning tugallanmagan (davom
+# ettirsa bo'ladigan) qismi uzunligi. Shu tufayli yangilashda 40 MB emas, faqat yangi qatorlar siqiladi.
+_siq = {"co": None, "joy": 0, "uz": 0}
 _read_lock = asyncio.Lock()
 
 
@@ -152,20 +155,35 @@ def _sana():
 
 
 def _gzip():
-    """Kesh faylining gzip nusxasi (fayl bo'laklab o'qiladi)."""
+    """Kesh faylining gzip nusxasi (fayl bo'laklab o'qiladi). Oldingi nusxa bo'lsa faqat qo'shilgan baytlar siqiladi.
+    Har safar BITTA oddiy gzip chiqadi: alohida gzip bo'laklarini ulab bo'lmaydi - Chrome faqat birinchisini ochadi."""
     import zlib
     if not os.path.exists(CACHE_FILE):
         return None
-    co = zlib.compressobj(6, zlib.DEFLATED, 31)
-    parts = []
+    eski, co = _cache["gz"], _siq["co"]
+    hajm = os.path.getsize(CACHE_FILE)
+    if eski is None or co is None or hajm < _siq["joy"]:
+        eski, co, joy, uz = b"", zlib.compressobj(6, zlib.DEFLATED, 31), 0, 0
+    elif hajm == _siq["joy"]:
+        return eski                       # yangi qator yo'q
+    else:
+        joy, uz = _siq["joy"], _siq["uz"]
+    _siq["co"] = None                     # o'rtada xato chiqsa keyingi safar noldan
+    parts = [memoryview(eski)[:uz]]
     with open(CACHE_FILE, "rb") as f:
+        f.seek(joy)
         while True:
             b = f.read(1 << 20)
             if not b:
                 break
+            joy += len(b)
             parts.append(co.compress(b))
-    parts.append(co.flush())
-    return b"".join(parts)
+    parts.append(co.flush(zlib.Z_SYNC_FLUSH))
+    uz = sum(len(p) for p in parts)
+    parts.append(co.copy().flush())       # yakuni nusxadan: asosiy oqim keyin davom etadi
+    gz = b"".join(parts)
+    _siq.update(co=co, joy=joy, uz=uz)
+    return gz
 
 
 def _ol(a, b=None):
@@ -205,6 +223,7 @@ def _qayta_qur():
         os.remove(tmp)
         raise RuntimeError("jadval bo'sh keldi")
     os.replace(tmp, CACHE_FILE)
+    _siq["co"] = None                     # fayl boshqa - siqish noldan
     return n, last
 
 

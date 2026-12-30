@@ -86,6 +86,23 @@ async def main():
     j.sorovlar = []
     await sheets._refresh()
     check("yangi qatorlar qo'shildi", fayl() == [sheets._norm(r) for r in rows])
+    def bitta_gzip(gz):
+        """Brauzer kabi: faqat BIRINCHI gzip oqimi ochiladi, ortidan hech narsa qolmasligi kerak."""
+        import zlib
+        d = zlib.decompressobj(31)
+        return d.decompress(gz), d.eof and not d.unused_data
+    asl = open(sheets.CACHE_FILE, "rb").read()
+    check("davomli siqish: bitta oddiy gzip, matn fayl bilan aynan", bitta_gzip(sheets._cache["gz"]) == (asl, True))
+    eski_gz = sheets._cache["gz"]
+    await sheets._refresh()
+    check("yangi qator bo'lmasa qayta siqilmaydi", sheets._cache["gz"] is eski_gz)
+    togri = True
+    j.grid = 100
+    for i in range(200, 212):
+        rows.append(qator(i))
+        gz = await sheets._refresh()
+        togri = togri and sheets._siq["joy"] == os.path.getsize(sheets.CACHE_FILE) and bitta_gzip(gz) == (open(sheets.CACHE_FILE, "rb").read(), True)
+    check("ketma-ket qo'shilganda ham har safar aynan", togri)
     check("eski qatorlar qayta olinmadi", all(not s.startswith("A1:") for s in j.sorovlar))
     check("birinchi so'rov - oxirgi qatorni tekshirish", j.sorovlar[0] == "A30:G30")
 
