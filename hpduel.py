@@ -834,7 +834,7 @@ async def api_duel(request):
         return cors(web.json_response({"ok": False, "error": "bad_auth"}, status=403))
     uid = int(user["id"])
     dostona = body.get("accept") is not None or body.get("arena") is not None
-    if not hpcup._get_house(uid) and not dostona:
+    if not dostona and not await hpcup.get_house(uid):
         return cors(web.json_response({"ok": False, "error": "no_house"}))
     qosh = {}
     try:

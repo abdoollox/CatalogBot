@@ -18,7 +18,8 @@ import hpcup
 
 YOQIQ = True                   # egasi 2026-10-12 da tasdiqladi: variantlar 20/21/22, 18-oktabrgacha, faqat bosh sahifada (xabar yuborilmaydi)
 # 2026-10-13: egasi so'rovnomani yopdi. NATIJA (18 ovoz): 20:00 - 4, 21:00 - 3, 22:00 - 11 -> hamma turnirlar 22:00 ga ko'chirildi.
-# Yangi so'rovnoma uchun: SOROV ni almashtiring (yangi id) va YOPILDI = False qiling.
+# Yangi so'rovnoma uchun: SOROV ni almashtiring (yangi id) va YOPILDI = False qiling. ILOVADA HAM yoqish kerak:
+# js/09-sorov.js dagi SN_YOQ = true (yopiq paytda ilova so'rov yubormaydi).
 YOPILDI = True
 SOROV = {
     "id": "turnir-vaqti-1",
@@ -94,7 +95,9 @@ async def api_sorov(request):
     if not user:
         return cors(web.json_response({"ok": False, "error": "bad_auth"}, status=403))
     uid = int(user["id"])
-    if not hpcup._get_house(uid):
+    if YOPILDI:                                  # yakunlangan - bazaga murojaatsiz (ilova har ochilishda so'raydi)
+        return cors(web.json_response({"ok": True, "on": False}))
+    if not await hpcup.get_house(uid):
         return cors(web.json_response({"ok": False, "error": "no_house"}))
     admin = uid in (_cfg.get("admin_ids") or ())
     qosh = {}

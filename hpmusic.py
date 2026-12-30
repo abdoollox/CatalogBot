@@ -211,8 +211,9 @@ def owned(user_id):
     if uid not in _owned:
         conn = _db()
         try:
-            _owned[uid] = {r[0] for r in conn.execute(
-                "SELECT album FROM album_egasi WHERE user_id=?", (uid,))}
+            # setdefault: shu orada xarid yozilgan bo'lsa uning ustidan eski ro'yxat yozilmasin
+            _owned.setdefault(uid, {r[0] for r in conn.execute(
+                "SELECT album FROM album_egasi WHERE user_id=?", (uid,))})
         except sqlite3.OperationalError:
             return set()                 # jadval hali yo'q (ishga tushish payti)
         finally:
@@ -228,6 +229,13 @@ def album_open(user_id, album):
         return album in FREE_ALBUMS
     # Sinov o'quvchisiga ham qulf (egasi, 2026-10-04): u oddiy odam ko'rganini ko'rishi kerak
     return album in owned(user_id)
+
+
+async def ochiqmi(user_id, album):
+    """album_open asosiy siklni to'xtatmasdan: xarid ro'yxati xotirada bo'lmasa baza alohida oqimda o'qiladi."""
+    if user_id is not None and int(user_id) not in _owned and album not in FREE_ALBUMS:
+        return await asyncio.to_thread(album_open, user_id, album)
+    return album_open(user_id, album)
 
 
 def _galleons(uid):
@@ -281,7 +289,7 @@ async def api_buy(request):
     album = str(body.get("album", ""))
     if album not in ALBUMS or not tracks(album):
         return cors(web.json_response({"ok": False, "error": "unknown"}, status=404))
-    if album_open(uid, album):
+    if await ochiqmi(uid, album):
         return cors(web.json_response({"ok": True, "gal": await asyncio.to_thread(_galleons, uid)}))
     holat, gal = await asyncio.to_thread(_buy, uid, album)
     if holat == "pul":
@@ -846,7 +854,7 @@ async def api_stream(request):
     if uid is None:
         return web.Response(status=403, text="key")
     lst = tracks(album)
-    if not (0 <= idx < len(lst)) or not album_open(uid, album):
+    if not (0 <= idx < len(lst)) or not await ochiqmi(uid, album):
         return web.Response(status=404, text="track")
     tr = lst[idx]
     size = tr["s"]
@@ -1103,22 +1111,27 @@ def _public_list(uid=None, mine=frozenset()):
     return out
 
 
+def _royxat(uid):
+    """O'quvchining albomlari va galleoni - bitta oqimda (baza uch marta o'qiladi)."""
+    try:
+        mine = _my_likes(uid)
+    except Exception as e:
+        logging.error("Musiqa like'lari o'qilmadi: %s", e)
+        mine = frozenset()
+    return _public_list(uid, mine), _galleons(uid)
+
+
 async def api_list(request):
     cors = _cfg["cors"]
     if request.method == "OPTIONS":
         return cors(web.Response(status=204))
     user = _cfg["verify_init_data"](request.headers.get("X-Telegram-Init-Data", ""))
-    uid, mine = None, frozenset()
     if user:
         uid = int(user["id"])
-        try:
-            mine = await asyncio.to_thread(_my_likes, uid)
-        except Exception as e:
-            logging.error("Musiqa like'lari o'qilmadi: %s", e)
-    body = {"ok": True, "albums": _public_list(uid, mine), "price": ALBUM_PRICE}
-    if user:
-        body["key"] = make_key(uid)
-        body["gal"] = await asyncio.to_thread(_galleons, uid)
+        albums, gal = await asyncio.to_thread(_royxat, uid)
+        body = {"ok": True, "albums": albums, "price": ALBUM_PRICE, "key": make_key(uid), "gal": gal}
+    else:
+        body = {"ok": True, "albums": _public_list(), "price": ALBUM_PRICE}
     return cors(web.json_response(body))
 
 
@@ -1184,7 +1197,7 @@ async def api_send(request):
     lst = tracks(album)
     if not lst:
         return cors(web.json_response({"ok": False, "error": "unknown"}, status=404))
-    if not album_open(uid, album):
+    if not await ochiqmi(uid, album):
         return cors(web.json_response({"ok": False, "error": "locked"}))
 
     # Ilovada birinchi marta chalinganini statistikaga yozish (yuborish emas)

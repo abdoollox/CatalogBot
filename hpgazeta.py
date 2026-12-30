@@ -165,7 +165,7 @@ async def api_gazeta(request):
     if not user:
         return cors(web.json_response({"ok": False, "error": "bad_auth"}, status=403))
     uid = int(user["id"])
-    if not hpcup._get_house(uid):
+    if not await hpcup.get_house(uid):
         return cors(web.json_response({"ok": False, "error": "no_house"}))
     kun = hpcup.now_tk().strftime("%Y-%m-%d")
     m = await asyncio.to_thread(_son, kun)

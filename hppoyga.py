@@ -856,7 +856,7 @@ async def api_poyga(request):
             javob = _yengil(uid, hafta, now, tasdiq)
             if javob:
                 return cors(web.json_response(javob))
-    if not hpcup._get_house(uid):
+    if not await hpcup.get_house(uid):
         return cors(web.json_response({"ok": False, "error": "no_house"}))
     qosh = {}
     try:

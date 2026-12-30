@@ -218,8 +218,9 @@ def owned(user_id):
     if uid not in _owned:
         conn = _db()
         try:
-            _owned[uid] = {r[0] for r in conn.execute(
-                "SELECT kitob FROM kitob_egasi WHERE user_id=?", (uid,))}
+            # setdefault: shu orada xarid yozilgan bo'lsa uning ustidan eski ro'yxat yozilmasin
+            _owned.setdefault(uid, {r[0] for r in conn.execute(
+                "SELECT kitob FROM kitob_egasi WHERE user_id=?", (uid,))})
         except sqlite3.OperationalError:
             return set()
         finally:
@@ -234,6 +235,13 @@ def book_open(user_id, book):
     if book in FREE_BOOKS:
         return True
     return user_id is not None and book in owned(user_id)
+
+
+async def ochiqmi(user_id, book):
+    """book_open asosiy siklni to'xtatmasdan: xarid ro'yxati xotirada bo'lmasa baza alohida oqimda o'qiladi."""
+    if user_id is not None and int(user_id) not in _owned and book not in FREE_BOOKS:
+        return await asyncio.to_thread(book_open, user_id, book)
+    return book_open(user_id, book)
 
 
 def _buy(uid, book):
@@ -602,18 +610,27 @@ def _auth(request, body=None):
                                     or str((body or {}).get("initData", "")))
 
 
+def _royxat(uid):
+    """O'quvchining kitoblari, galleoni va to'xtagan joylari - bitta oqimda."""
+    return (public_list(uid), hpmusic._galleons(uid)) + _user_state(uid)
+
+
 async def api_list(request):
     cors = _cfg["cors"]
     if request.method == "OPTIONS":
         return cors(web.Response(status=204))
     user = _auth(request)
     uid = int(user["id"]) if user else None
-    out = {"ok": True, "books": public_list(uid), "price": BOOK_PRICE,
+    if user:
+        books, gal, prog, marks, marks_at = await asyncio.to_thread(_royxat, uid)
+    else:
+        books = public_list()
+    out = {"ok": True, "books": books, "price": BOOK_PRICE,
            "test": not _data.get("ochiq") and _is_admin_id(uid)}
     if user:
         out["key"] = hpmusic.make_key(uid)
-        out["gal"] = await asyncio.to_thread(hpmusic._galleons, uid)
-        out["prog"], out["marks"], out["marks_at"] = await asyncio.to_thread(_user_state, uid)
+        out["gal"] = gal
+        out["prog"], out["marks"], out["marks_at"] = prog, marks, marks_at
         out["now"] = int(time.time())
     return cors(web.json_response(out))
 
@@ -638,9 +655,9 @@ async def api_buy(request):
         return cors(web.json_response({"ok": False, "error": "bad_auth"}, status=403))
     uid = int(user["id"])
     book = str(body.get("book", ""))
-    if not visible(uid) or not any(b["id"] == book for b in public_list(uid)):
+    if not visible(uid) or not any(b["id"] == book for b in await asyncio.to_thread(public_list, uid)):
         return cors(web.json_response({"ok": False, "error": "unknown"}, status=404))
-    if book_open(uid, book):
+    if await ochiqmi(uid, book):
         return cors(web.json_response({"ok": True, "gal": await asyncio.to_thread(hpmusic._galleons, uid)}))
     holat, gal = await asyncio.to_thread(_buy, uid, book)
     if holat == "pul":
@@ -677,7 +694,7 @@ async def api_send(request):
     manba = source(book, lang, fmt) if (book in ORDER and lang in LANGS and fmt in FORMATS) else None
     if not manba:
         return cors(web.json_response({"ok": False, "error": "not_ready"}))
-    if not book_open(uid, book):
+    if not await ochiqmi(uid, book):
         return cors(web.json_response({"ok": False, "error": "locked"}))
     if body.get("action") == "read":
         await _log(user, "read_%s_%s" % (book, lang))
@@ -741,7 +758,7 @@ async def api_file(request):
            ("epub" if str(getattr(request, "path", "")).lower().endswith(".epub") else "pdf")).lower()
     if uid is None:
         return cors(web.Response(status=403, text="key"))
-    if fmt not in READ_FORMATS or not p or not visible(uid) or not can_read(p[0], p[1], fmt) or not book_open(uid, p[0]):
+    if fmt not in READ_FORMATS or not p or not visible(uid) or not can_read(p[0], p[1], fmt) or not await ochiqmi(uid, p[0]):
         return cors(web.Response(status=404, text="book"))
     resp = web.FileResponse(local_path(p[0], p[1], fmt), headers={
         "Content-Type": READ_MIME[fmt],

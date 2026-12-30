@@ -911,7 +911,7 @@ async def api_mjang(request):
     uid = int(user["id"])
     # do'stona o'yin (Telegram taklifi bilan kelgan yangi o'quvchi ham) - saralanmagan bo'lsa ham o'ynaydi
     dostona = body.get("qabul") is not None or body.get("oyin") is not None
-    if not hpcup._get_house(uid) and not dostona:
+    if not dostona and not await hpcup.get_house(uid):
         return cors(web.json_response({"ok": False, "error": "no_house"}))
     if body.get("history"):
         return cors(web.json_response({"ok": True, "history": await asyncio.to_thread(_tarix, uid)}))
