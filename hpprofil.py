@@ -21,7 +21,6 @@ from aiohttp import web
 import hpcup
 import hpnishon
 
-DB_PATH = os.getenv("HP_DB_PATH", "/data/hp.db")
 HERE = os.path.dirname(os.path.abspath(__file__))
 _cfg = {}
 _FILM = re.compile(r"^(?:web_)?((?:hp[1-8])|(?:fb[1-3]))_(?:uz|ru|en)(?:~\w+)?(?:@\w+)?$")
@@ -53,7 +52,8 @@ def _one(conn, sql, args=()):
 
 def profil(uid, men):
     uid = int(uid)
-    conn = sqlite3.connect(DB_PATH, timeout=10)
+    conn = hpcup._connect()
+    conn.row_factory = None              # bu modul oddiy kortej kutadi
     try:
         u = _one(conn, "SELECT first_name, house, sorted_at, created_at FROM users WHERE user_id=?", (uid,))
         if not u:

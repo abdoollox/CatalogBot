@@ -460,6 +460,8 @@ async def profile_extra(user_id):
     stats = await hpcup.user_stats(user_id, season["id"])
     allowed, until = await hpcup.can_resort(user_id)
     exam_pending = await hpcup.exam_pending(user_id, season["id"])
+    # Ikkalasi bazadan o'qishi mumkin - asosiy siklda emas
+    sardor, shogird = await asyncio.to_thread(lambda: (hpcup.sardormi(user_id), hpcup.shogird_fanlari(user_id)))
     return {
         "season": {"id": season["id"], "ends_at": season["ends_at"]},
         "house": stats["house"],
@@ -473,8 +475,8 @@ async def profile_extra(user_id):
         "resort_until": until,
         "qayta": bool(allowed and until == hpcup.QAYTA_GACHA),     # testni qayta topshirish (19-sentabrgacha saralanganlar)
         "exam_pending": exam_pending,
-        "sardor": hpcup.sardormi(user_id),
-        "shogird": hpcup.shogird_fanlari(user_id),
+        "sardor": sardor,
+        "shogird": shogird,
     }
 
 
