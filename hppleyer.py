@@ -40,6 +40,7 @@ import os
 import re
 import shutil
 import struct
+import threading
 import time
 
 from aiohttp import web
@@ -66,6 +67,7 @@ YOLLAR = 3                        # video uchun Telegram'ga nechta alohida ulani
                                   # "yomon yo'l"ga tushib 0,6 MB/s ga tushgan (yangi ochilgani 3,3 berdi) - hamma film qotgan
 YOL_OYNA = 8                      # ulanish tezligi shuncha band soniyada yoki
 YOL_HAJM = 12 * 1024 * 1024       # shuncha hajmdan keyin baholanadi
+DISK_BOLAK = 512 * 1024           # diskdagi nusxadan bir marta o'qiladigan bo'lak (kattaroq qilmang: har oqimda xotira oladi)
 KUT_T = 25                        # soniya: bo'lak shuncha vaqtda kelmasa qayta so'raladi
 MAX_TG = 20                       # Telegram'dan olayotgan oqimlar shundan oshsa yangi tomosha "band" (diskdagilar kirmaydi)
 MAX_DISK = 110                    # to'liq saqlangan (diskdagi) nusxa uchun jami oqimlar chegarasi
@@ -162,6 +164,17 @@ def _stat_add(uid=None, nusxa=None, bayt=0):
         if uid is not None and uid not in k["u"]:
             k["u"].append(uid)
     _stat_dirty = True
+
+
+def _manba_add(nusxa, disk, tg):
+    """Kunlik hisob: nusxa bo'yicha diskdan va Telegram'dan uzatilgan baytlar. Telegram'dan olish ancha qimmat (shifr ochish) -
+    qaysi nusxani serverda to'liq saqlash foydali ekani shundan ko'rinadi."""
+    global _stat_dirty
+    if disk or tg:
+        v = _stat.setdefault(_kun(), {"b": 0, "n": 0, "u": []}).setdefault("v", {}).setdefault(nusxa, [0, 0])
+        v[0] += int(disk)
+        v[1] += int(tg)
+        _stat_dirty = True
 
 
 def _korish_belgi(uid, daqiqa=0):
@@ -552,51 +565,88 @@ def _kesh_qismlar(vkey, item):
     return [(off, n, _kesh_nomi(vkey, item, off, n)) for off, n in m.get("k", ())]
 
 
-def _fayldan(yol, joy, n):
-    with open(yol, "rb") as f:
-        f.seek(joy)
-        return f.read(n)
+class _Fayl:
+    """Diskdagi bitta qism: oqim davomida bir marta ochiladi (ilgari har 256 KB uchun ochilib-yopilardi).
+    oqi va yop VIDEO oqimlarida ishlaydi; qulf - tomoshabin o'qish paytida yopib ketsa fayl o'qish tugagach yopilsin."""
+
+    def __init__(self, yol):
+        self.yol, self.fd, self.yopiq, self.qulf = yol, None, False, threading.Lock()
+
+    def oqi(self, joy, n):
+        with self.qulf:
+            if self.yopiq:
+                return b""
+            if self.fd is None:
+                self.fd = os.open(self.yol, os.O_RDONLY)
+            return os.pread(self.fd, n, joy)
+
+    def yop(self):
+        with self.qulf:
+            self.yopiq = True
+            if self.fd is not None:
+                os.close(self.fd)
+                self.fd = None
 
 
-async def _oqim(vkey, item, start, end):
-    """[start, end] baytlari: saqlangan qismlar diskdan, qolgani Telegram'dan - tartib bilan."""
+def _fayl_yop(fayl):
+    """Kutmasdan yopadi: asosiy sikl diskni kutib qolmasin."""
+    if fayl is not None:
+        try:
+            hphovuz.VIDEO.submit(fayl.yop)
+        except RuntimeError:                 # bot to'xtayapti
+            fayl.yop()
+
+
+async def _oqim(vkey, item, start, end, manba=None):
+    """[start, end] baytlari: saqlangan qismlar diskdan, qolgani Telegram'dan - tartib bilan.
+    manba - [diskdan, Telegram'dan] uzatilgan baytlar shu ro'yxatga qo'shib boriladi."""
     global _tg_oqim
+    manba = manba if manba is not None else [0, 0]
     qismlar = _kesh_qismlar(vkey, item)
     pos = start
-    while pos <= end:
-        q = next((q for q in qismlar if q[0] <= pos < q[0] + q[1]), None)
-        if q:
-            n = min(end + 1, q[0] + q[1], pos + 256 * 1024) - pos
-            try:
-                data = await hphovuz.ishga(hphovuz.VIDEO, _fayldan, q[2], pos - q[0], n)
-            except OSError:
-                data = b""
-            if len(data) == n:
-                yield data
-                pos += n
+    fayl = None                              # hozir o'qilayotgan disk qismi
+    try:
+        while pos <= end:
+            q = next((q for q in qismlar if q[0] <= pos < q[0] + q[1]), None)
+            if q:
+                n = min(end + 1, q[0] + q[1], pos + DISK_BOLAK) - pos
+                if fayl is None or fayl.yol != q[2]:
+                    _fayl_yop(fayl)
+                    fayl = _Fayl(q[2])
+                try:
+                    data = await hphovuz.ishga(hphovuz.VIDEO, fayl.oqi, pos - q[0], n)
+                except OSError:
+                    data = b""
+                if len(data) == n:
+                    yield data
+                    pos += n
+                    manba[0] += n
+                    continue
+                qismlar.remove(q)              # fayl yo'q yoki chala - Telegram'dan olamiz
                 continue
-            qismlar.remove(q)              # fayl yo'q yoki chala - Telegram'dan olamiz
-            continue
-        keyingi = min([q[0] for q in qismlar if q[0] > pos] + [end + 1])
-        gen = _chunks(item, pos, min(end, keyingi - 1))
-        _tg_oqim += 1
-        try:
-            async for ch in gen:
-                yield ch
-                pos += len(ch)
-                if pos % TOLA_QISM < BLOK and pos <= end:       # tomosha paytida diskka yangi bo'lak tushgan bo'lishi mumkin
-                    yangi = [x for x in _kesh_qismlar(vkey, item) if x not in qismlar]
-                    if yangi:
-                        qismlar += yangi
-                        if any(x[0] <= pos < x[0] + x[1] for x in yangi):
-                            break
-        finally:
-            _tg_oqim -= 1
-            await gen.aclose()
-        if any(x[0] <= pos < x[0] + x[1] for x in qismlar):
-            continue
-        if pos < min(end + 1, keyingi):
-            raise EOFError("Telegram kam bayt berdi")
+            keyingi = min([q[0] for q in qismlar if q[0] > pos] + [end + 1])
+            gen = _chunks(item, pos, min(end, keyingi - 1))
+            _tg_oqim += 1
+            try:
+                async for ch in gen:
+                    yield ch
+                    pos += len(ch)
+                    manba[1] += len(ch)
+                    if pos % TOLA_QISM < BLOK and pos <= end:       # tomosha paytida diskka yangi bo'lak tushgan bo'lishi mumkin
+                        yangi = [x for x in _kesh_qismlar(vkey, item) if x not in qismlar]
+                        if yangi:
+                            qismlar += yangi
+                            if any(x[0] <= pos < x[0] + x[1] for x in yangi):
+                                break
+            finally:
+                _tg_oqim -= 1
+                await gen.aclose()
+            if any(x[0] <= pos < x[0] + x[1] for x in qismlar):
+                continue
+            if pos < min(end + 1, keyingi):
+                raise EOFError("Telegram kam bayt berdi")
+    finally:
+        _fayl_yop(fayl)
 
 
 def _tola(vkey, item):
@@ -1033,7 +1083,8 @@ async def api_video(request):
     yuborildi = 0
     tezlik = max(SUR_MIN, SUR * size / item["dur"]) if item.get("dur") else 0
     t0 = None
-    gen = _oqim(vkey, item, start, end)
+    manba = [0, 0]                     # diskdan, Telegram'dan
+    gen = _oqim(vkey, item, start, end, manba)
     try:
         async for chunk in gen:
             await resp.write(_yamoq(chunk, start + yuborildi, patch))
@@ -1057,6 +1108,7 @@ async def api_video(request):
             await gen.aclose()          # Telegram'dan olishni darhol to'xtatadi
         except Exception:
             pass
+        _manba_add(vkey, *manba)
     return resp
 
 
@@ -1072,6 +1124,22 @@ async def _jurnal(uid, vkey):
 
 def _gb(b):
     return "%.2f GB" % (b / 1024 ** 3)
+
+
+def _manba_text(kunlar=7):
+    """Oxirgi kunlarda video qayerdan berilgani: jami va Telegram'dan eng ko'p olingan nusxalar."""
+    jami = {}
+    for k in sorted(_stat)[-kunlar:]:
+        for nom, (d, t) in (_stat[k].get("v") or {}).items():
+            j = jami.setdefault(nom, [0, 0])
+            j[0] += d
+            j[1] += t
+    if not jami:
+        return ""
+    kop = sorted((x for x in jami.items() if x[1][1]), key=lambda x: -x[1][1])[:8]
+    return "\n\nQayerdan berildi (oxirgi %d kun): diskdan %s, Telegram'dan %s%s" % (
+        kunlar, _gb(sum(d for d, _ in jami.values())), _gb(sum(t for _, t in jami.values())),
+        "".join("\n• %s — Telegram'dan %s" % (nom, _gb(t)) for nom, (_, t) in kop))
 
 
 def holat_text():
@@ -1092,7 +1160,7 @@ def holat_text():
     jami = sum(s.get("b", 0) for s in _stat.values())
     return ("🎬 Pleyer (ilova ichida ko'rish)\nUlanish: %s\nRejim: %s\nHozir ko'ryapti: %d kishi (%d ta oqim, chegara %d)\n\n"
             "Trafik (oxirgi 7 kun):\n%s\nJami %d kunda: %s" % (
-                ulanish, rejim, hozir(), _tg_oqim, MAX_TG, "\n".join(qator) or "—", len(_stat), _gb(jami)))
+                ulanish, rejim, hozir(), _tg_oqim, MAX_TG, "\n".join(qator) or "—", len(_stat), _gb(jami))) + _manba_text()
 
 
 async def on_pleyer_command(message: types.Message):

@@ -280,6 +280,8 @@ async def amain():
     hppleyer._stat_dirty = True
     hppleyer._stat_save()
     check("statistika faylga yozildi", os.path.exists(hppleyer.STAT))
+    check("nusxa bo'yicha: hammasi Telegram'dan, jami trafikka teng", sum(v[1] for v in s["v"].values()) >= 100124 + len(FILE)
+          and sum(v[0] for v in s["v"].values()) == 0 and "Telegram'dan" in hppleyer.holat_text())
 
     # --- MP4 ichi: hev1 -> hvc1 (Safari uchun) ---
     import struct
@@ -367,6 +369,48 @@ async def amain():
     check("to'liq saqlangani Telegram'siz beriladi", await oqi(0, len(hev) - 1) == hev and olingan == []
           and await oqi(29990, 60010) == hev[29990:60011] and olingan == [])
     check("mundarija ro'yxat oxirida qoladi", hppleyer._kesh_qismlar("hp3_uz@hd", n3)[-1][0] == moov)
+    # Diskdan berish: tasodifiy oraliqlar (qismlar chegarasi va hvc1 yamog'i ustidan ham) baytma-bayt; fayllar yopiladi
+    import random as _r
+    rr, ochilgan, asl_f = _r.Random(3), [], hppleyer._Fayl
+    class Kuzat(asl_f):
+        def __init__(self, yol):
+            asl_f.__init__(self, yol)
+            ochilgan.append(self)
+    hppleyer._Fayl = Kuzat
+    eski_db, togri = hppleyer.DISK_BOLAK, True
+    yam = hppleyer._yamoq(hev, 0, m["p"])
+    chet = [0, 4999, 5000, 29999, 30000, 60000, moov, m["p"], m["p"] + 1, m["p"] + 3, m["p"] + 4, len(hev) - 1]
+    for i in range(200):
+        hppleyer.DISK_BOLAK = rr.choice((1, 7, 1000, 30000, eski_db)) if i % 4 == 0 else eski_db
+        x, y = sorted((min(len(hev) - 1, max(0, rr.choice(chet) + rr.randint(-3, 3))) if rr.random() < 0.6 else rr.randrange(len(hev)) for _ in "ab"))
+        if hppleyer.DISK_BOLAK < 100:
+            y = min(y, x + 300)
+        o, d, mb = x, b"", [0, 0]
+        async for ch in hppleyer._oqim("hp3_uz@hd", n3, x, y, mb):
+            d += hppleyer._yamoq(ch, o, m["p"])
+            o += len(ch)
+        togri = togri and hashlib.sha256(d).digest() == hashlib.sha256(yam[x:y + 1]).digest() and mb == [y - x + 1, 0]
+    hppleyer.DISK_BOLAK = eski_db
+    check("diskdan 200 tasodifiy oraliq: baytlar aynan, hisob to'g'ri", togri)
+    # Tomoshabin o'qish paytida yopib ketadi: fayl o'qish tugagach yopiladi, tavsiflagich qolib ketmaydi
+    asl_oqi, kirdi = asl_f.oqi, []
+    def sekin(self, joy, n):
+        kirdi.append(self)
+        import time as _t; _t.sleep(0.05)
+        return asl_oqi(self, joy, n)
+    Kuzat.oqi = sekin
+    async def tomosha():
+        async for _ in hppleyer._oqim("hp3_uz@hd", n3, 0, len(hev) - 1):
+            pass
+    t_ = asyncio.ensure_future(tomosha())
+    while not kirdi:
+        await asyncio.sleep(0.005)
+    t_.cancel()
+    await asyncio.gather(t_, return_exceptions=True)
+    await asyncio.sleep(0.3)
+    check("bekor qilingan oqimdan ochiq fayl qolmaydi", len(ochilgan) > 200 and all(f_.fd is None and f_.yopiq for f_ in ochilgan))
+    hppleyer._Fayl = asl_f
+    olingan.clear()
     check("qayta ishga tushsa qayta olinmaydi", await hppleyer._tola_yasa("hp3_uz@hd", n3) is True and olingan == []
           and await hppleyer._kesh_yasa("hp3_uz@hd", n3) is False)
     for f in os.listdir(hppleyer.KESH):
