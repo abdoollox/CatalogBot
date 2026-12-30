@@ -34,8 +34,9 @@ services:
     # Bot tirikligini har daqiqada tekshiradi: ichki veb-server javob
     # beryaptimi. Faqat holatni belgilaydi, o'zi qayta ishga tushirmaydi.
     healthcheck:
-      test: ["CMD", "python", "-c",
-             "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/', timeout=5)"]
+      # bash bilan: har daqiqada yangi Python ochish sekin serverda ~0,35 s protsessor va 17 MB olardi
+      test: ["CMD", "bash", "-c",
+             "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET / HTTP/1.0\\r\\n\\r\\n' >&3 && head -c 12 <&3 | grep -q ' 200'"]
       interval: 60s
       timeout: 10s
       retries: 3
