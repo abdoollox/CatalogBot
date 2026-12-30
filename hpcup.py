@@ -919,9 +919,30 @@ def _get_house(user_id):
         conn.close()
 
 
+UY_KESH = 60               # soniya: alohida jarayondagi skript fakultetni o'zgartirsa ham shuncha vaqtda ko'rinadi
+_uy_kesh = {}              # uid -> (fakultet, time.monotonic())
+_uy_avlod = [0]            # fakultet yozilganda oshadi: yozishdan oldin o'qilgan eski qiymat keshga tushmasin
+
+
+def _uy_ozgardi(user_id):
+    """Fakultet yozilib, commit qilingandan KEYIN chaqiriladi."""
+    _uy_avlod[0] += 1
+    _uy_kesh.pop(int(user_id), None)
+
+
 async def get_house(user_id):
-    """Foydalanuvchi fakulteti yoki None. Fakultet umrbod — o'zgarmaydi."""
-    return await asyncio.to_thread(_get_house, user_id)
+    """Foydalanuvchi fakulteti yoki None. Fakultet umrbod — o'zgarmaydi.
+    "Shu yerdaman" belgisi va chat har safar so'raydi - xotiradan beriladi. Ball va xarid tekshiruvi uchun EMAS
+    (u yerda _get_house). None eslanmaydi: hozirgina saralangan odam kutib qolmasin."""
+    uid = int(user_id)
+    bor = _uy_kesh.get(uid)
+    if bor and time.monotonic() - bor[1] < UY_KESH:
+        return bor[0]
+    avlod = _uy_avlod[0]
+    house = await asyncio.to_thread(_get_house, uid)
+    if house and avlod == _uy_avlod[0]:
+        _uy_kesh[uid] = (house, time.monotonic())
+    return house
 
 
 # ---------------------------------------------------------------- referal
@@ -1237,6 +1258,7 @@ def _set_house(user_id, house, first_name=None):
                          (int(user_id), old, house, _utc_iso(now_tk())))
             conn.execute("UPDATE users SET house=? WHERE user_id=?", (house, int(user_id)))
             conn.commit()
+            _uy_ozgardi(user_id)
             return {"changed": old != house, "qayta": True}
         if old:
             # Fakultet allaqachon bor. Faqat muhlat ichida almashtiriladi.
@@ -1252,6 +1274,7 @@ def _set_house(user_id, house, first_name=None):
             conn.execute("UPDATE users SET house=?, sorted_at=? WHERE user_id=?",
                          (house, _utc_iso(now_tk()), int(user_id)))
         conn.commit()
+        _uy_ozgardi(user_id)
         return {"changed": old != house}
     finally:
         conn.close()
@@ -1749,38 +1772,61 @@ async def house_board(house, user_id):
 # (/api/presence). Bazaga yozilmaydi - faqat xotirada. Chatdagi va shaxmat
 # jadvalidagi "onlayn" belgisi shunga qaraydi: odam chatga kirmagan bo'lsa ham
 # ilovada bo'lsa - onlayn.
-PRESENCE_TTL = 35          # so'nggi shuncha soniyada ko'rilgan - onlayn
-SEEN_SAVE_EVERY = 60       # "oxirgi marta ko'ringan" bazaga shuncha soniyada bir yoziladi
+PRESENCE_TTL = 50          # so'nggi shuncha soniyada ko'rilgan - onlayn
+SEEN_SAVE_EVERY = 60       # "oxirgi marta ko'ringan" bazaga shuncha soniyada bir, hammasi birga yoziladi
 _presence = {}             # uid -> (monotonic vaqt, fakultet)
 _seen_wall = {}            # uid -> oxirgi ko'ringan vaqt (time.time()) - jonli, xotirada
-_seen_saved = {}           # uid -> bazaga oxirgi yozilgan vaqt (time.time())
+_seen_kir = set()          # bazaga hali yozilmaganlar
+_seen_taymer = {"loop": None}       # yozish rejalashtirilgan sikl (None - rejalashtirilmagan)
 
 
-def _save_seen(uid, ts):
+def _seen_yoz(uidlar):
+    """Bitta tranzaksiyada yozadi (har odamga alohida commit yozish navbatini band qilardi)."""
     try:
         conn = _connect()
         try:
-            conn.execute("UPDATE users SET last_seen_at=? WHERE user_id=?",
-                         (_utc_iso(datetime.fromtimestamp(ts, timezone.utc)), uid))
+            conn.executemany("UPDATE users SET last_seen_at=? WHERE user_id=?",
+                             [(_utc_iso(datetime.fromtimestamp(_seen_wall[u], timezone.utc)), u) for u in uidlar])
             conn.commit()
         finally:
             conn.close()
     except Exception:
+        _seen_kir.update(uidlar)             # keyingi safar yoziladi
         logging.exception("last_seen_at yozilmadi")
 
 
-def _seen_flush(uid, force=False):
-    """Bazaga yozadi (kamida SEEN_SAVE_EVERY soniyada bir, force - darhol)."""
-    ts = _seen_wall.get(uid)
-    if ts is None or uid <= 0:
+def _seen_ol():
+    uidlar = list(_seen_kir)
+    _seen_kir.difference_update(uidlar)
+    return uidlar
+
+
+def _seen_flush(uid):
+    """Yozish uchun belgilaydi; SEEN_SAVE_EVERY soniyadan keyin yig'ilganlari birga yoziladi."""
+    if uid <= 0:
         return
-    if not force and ts - _seen_saved.get(uid, 0) < SEEN_SAVE_EVERY:
-        return
-    _seen_saved[uid] = ts
+    _seen_kir.add(uid)
     try:
-        asyncio.get_running_loop().run_in_executor(None, _save_seen, uid, ts)
+        loop = asyncio.get_running_loop()
     except RuntimeError:
-        pass
+        return
+    if _seen_taymer["loop"] is loop:
+        return                               # allaqachon rejalashtirilgan
+
+    def _vaqti():
+        _seen_taymer["loop"] = None
+        uidlar = _seen_ol()
+        if uidlar:
+            loop.run_in_executor(None, _seen_yoz, uidlar)
+    _seen_taymer["loop"] = loop
+    loop.call_later(SEEN_SAVE_EVERY, _vaqti)
+
+
+async def seen_yozib_bol():
+    """Bot to'xtashidan oldin: xotirada qolgan "oxirgi marta ko'ringan" vaqtlar bazaga yoziladi."""
+    uidlar = _seen_ol()
+    if uidlar:
+        await asyncio.to_thread(_seen_yoz, uidlar)
 
 
 def presence_mark(user_id, house=None):
@@ -1797,7 +1843,7 @@ def presence_leave(user_id):
     uid = int(user_id)
     _presence.pop(uid, None)
     _seen_wall[uid] = time.time()
-    _seen_flush(uid, force=True)
+    _seen_flush(uid)
 
 
 def presence_seen(user_id, db_value=None):
@@ -3264,6 +3310,7 @@ async def test_reset(user_id, bosqich=None):
                         except sqlite3.OperationalError:
                             pass
             conn.commit()
+            _uy_ozgardi(uid)
             return uy
         finally:
             conn.close()
@@ -3419,6 +3466,7 @@ def direktor_qil(user_id):
         conn.execute("UPDATE users SET house=?, first_name=? WHERE user_id=?",
                      (DIREKTOR, DIREKTOR_ISM, int(user_id)))
         conn.commit()
+        _uy_ozgardi(user_id)
         return conn.execute("SELECT changes()").fetchone()[0]
     finally:
         conn.close()
