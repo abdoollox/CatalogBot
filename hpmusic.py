@@ -961,6 +961,7 @@ def _init_likes():
         conn.execute("CREATE TABLE IF NOT EXISTS music_likes ("
                      "fuid TEXT NOT NULL, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL, "
                      "PRIMARY KEY (fuid, user_id))")
+        conn.execute("CREATE INDEX IF NOT EXISTS music_likes_u ON music_likes(user_id, fuid)")   # odamning yoqtirganlari
         # Ilovada tinglash: bir odam bitta trekni PLAY_GAP ichida qayta boshlasa — bitta tinglash
         conn.execute("CREATE TABLE IF NOT EXISTS music_plays ("
                      "fuid TEXT NOT NULL, user_id INTEGER NOT NULL, ts INTEGER NOT NULL)")
