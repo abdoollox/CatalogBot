@@ -33,10 +33,12 @@ modul paydo bo'lishidan oldingi qadamlar bir marta loglardan (Sheets) olinadi.
 """
 import asyncio
 import csv
+import gzip
 import html
 import json
 import io
 import logging
+import threading
 from datetime import datetime, timedelta, timezone
 
 from aiogram import F
@@ -153,8 +155,27 @@ MATN = {
 
 # ---------------------------------------------------------------- baza
 
+_tayyor = set()                  # jadvallari tekshirilgan baza yo'llari
+_sxema_qulf = threading.Lock()
+
+
 def _ulan():
-    conn = hpcup._connect()
+    """Pochta jadvallari tayyor ulanish. Jadvallar bir marta tekshiriladi, har so'rovda emas."""
+    yol = hpcup.DB_PATH
+    if yol not in _tayyor:
+        with _sxema_qulf:
+            if yol not in _tayyor:
+                conn = hpcup._connect()
+                try:
+                    _sxema(conn)
+                    conn.commit()
+                finally:
+                    conn.close()
+                _tayyor.add(yol)
+    return hpcup._connect()
+
+
+def _sxema(conn):
     conn.executescript(
         "CREATE TABLE IF NOT EXISTS onb_qadam ("
         " user_id INTEGER NOT NULL, qadam TEXT NOT NULL, vaqt TEXT NOT NULL,"
@@ -193,7 +214,8 @@ def _ulan():
     for nom, tur in (("kimdan", "INTEGER"), ("ism", "TEXT"), ("matn", "TEXT"), ("ochirildi", "TEXT")):
         if nom not in ustun:
             conn.execute("ALTER TABLE pochta ADD COLUMN %s %s" % (nom, tur))
-    return conn
+    # Bitta odamga eslatma yuborilganda ham butun pochta o'qilardi (turnirdan 10 daqiqa oldin, eng band paytda)
+    conn.execute("CREATE INDEX IF NOT EXISTS pochta_tarqatma ON pochta(tarqatma_id, bot_holat) WHERE tarqatma_id IS NOT NULL")
 
 
 def _hozir():
@@ -349,11 +371,15 @@ def _bot_holat(pid, holat):
         conn.close()
 
 
+def _bot_sozlama(conn, uid):
+    r = conn.execute("SELECT bot FROM pochta_sozlama WHERE user_id=?", (int(uid),)).fetchone()
+    return True if r is None else bool(r["bot"])
+
+
 def _bot_yoqmi(uid):
     conn = _ulan()
     try:
-        r = conn.execute("SELECT bot FROM pochta_sozlama WHERE user_id=?", (int(uid),)).fetchone()
-        return True if r is None else bool(r["bot"])
+        return _bot_sozlama(conn, uid)
     finally:
         conn.close()
 
@@ -479,6 +505,7 @@ def _royxat(uid):
                             "t.sarlavha, t.matn FROM pochta p LEFT JOIN tarqatma t ON t.id = p.tarqatma_id "
                             "WHERE p.user_id=? AND p.ochirildi IS NULL ORDER BY p.id DESC LIMIT 50",
                             (int(uid),)).fetchall()
+        bot = _bot_sozlama(conn, uid)
     finally:
         conn.close()
     items = []
@@ -501,7 +528,7 @@ def _royxat(uid):
             x["from"], x["name"], x["text"] = r["kimdan"], r["ism"] or "", r["dm_matn"] or ""
         items.append(x)
     return {"items": items, "unread": sum(1 for x in items if not x["read"]),
-            "bot": _bot_yoqmi(uid)}
+            "bot": bot}
 
 
 def _oqildi(uid, ids=None):
@@ -1087,7 +1114,17 @@ async def api_pochtapanel(request):
         return cors(web.Response(status=204))
     if not _cfg["dash_ok"](request):
         return cors(web.json_response({"ok": False}, status=403))
-    return cors(web.json_response(dict({"ok": True}, **await asyncio.to_thread(_panel))))
+    siqish = "gzip" in request.headers.get("Accept-Encoding", "").lower()
+
+    def _matn():
+        # Bir necha MB: matnga aylantirish va siqish alohida oqimda - bot shu paytda ham javob beraversin
+        b = json.dumps(dict({"ok": True}, **_panel()), separators=(",", ":")).encode("utf-8")
+        return gzip.compress(b, 1) if siqish else b
+    javob = web.Response(body=await asyncio.to_thread(_matn), content_type="application/json", charset="utf-8")
+    javob.headers["Vary"] = "Accept-Encoding"
+    if siqish:
+        javob.headers["Content-Encoding"] = "gzip"
+    return cors(javob)
 
 
 # ---------------------------------------------------------------- bot tugmasi
