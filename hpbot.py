@@ -804,8 +804,8 @@ def register(dp, bot, app, cfg):
                     for h in hpcup.HOUSES:
                         rooms["h:" + h] = h
                 counts = await hpcup.chat_unread_counts(uid, rooms)
-                counts["dm"] = sum(d["unread"] for d in await hpcup.chat_dm_list(uid))
-                return cors(web.json_response({"ok": True, "counts": counts}))
+                # admin - ilova shu belgi uchun alohida Katta zal xabarlarini so'ramasin
+                return cors(web.json_response({"ok": True, "counts": counts, "admin": bool(admin)}))
             if request.query.get("dms"):
                 dms = await hpcup.chat_dm_list(uid)
                 for d in dms:

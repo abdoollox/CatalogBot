@@ -528,6 +528,8 @@ def _migrate(conn, users_json):
     # Shaxsiy suhbat "dm:<kichik>:<katta>" - ikkinchi odam bo'yicha topish uchun (chat_dm_list butun chatni o'qimasin)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_dm2 ON chat_messages(" + _DM2 + ", house, id) "
                  "WHERE house >= 'dm:' AND house < 'dm;'")
+    # O'qilmaganlar soni faqat indeksdan sanaladi (xabar qatorlari o'qilmaydi)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_ochiq ON chat_messages(house, id, user_id) WHERE deleted=0")
 
     # 1) Eski `points.house` dan foydalanuvchilarni tiklaymiz. Ustun
     #    tushirilgandan keyin bu ma'lumot yo'qoladi, shuning uchun avval.
@@ -2647,11 +2649,13 @@ async def chat_read_state(house, user_id):
 
 
 async def chat_unread_counts(user_id, rooms):
-    """{xona: o'qilmaganlar soni} - kubok oynasidagi tugma va chat yorliqlari uchun."""
+    """{xona: o'qilmaganlar soni, "dm": hamma shaxsiy suhbatlarda jami} - kubok oynasidagi tugma va chat yorliqlari uchun."""
     def _do():
         conn = _connect()
         try:
-            return {room: _read_state(conn, house, user_id)[1] for room, house in rooms.items()}
+            out = {room: _read_state(conn, house, user_id)[1] for room, house in rooms.items()}
+            out["dm"] = _dm_unread(conn, user_id)
+            return out
         finally:
             conn.close()
     return await asyncio.to_thread(_do)
@@ -2783,20 +2787,38 @@ async def chat_members(house, season_id, viewer=0):
     return await asyncio.to_thread(_do)
 
 
+# Odamning shaxsiy suhbatlari (oxirgi 100 tasi): ro'yxat ham, o'qilmaganlar soni ham aynan shu xonalardan
+_DM_XONALAR = (
+    "SELECT room, MAX(id) AS last_id FROM ("
+    " SELECT house AS room, id, deleted FROM chat_messages WHERE house >= ? AND house < ? "
+    " UNION ALL "
+    " SELECT house AS room, id, deleted FROM chat_messages INDEXED BY idx_chat_dm2 "
+    " WHERE house >= 'dm:' AND house < 'dm;' AND " + _DM2 + " = ?"
+    ") WHERE deleted=0 GROUP BY room ORDER BY last_id DESC LIMIT 100")
+
+
+def _dm_args(uid):
+    return ("dm:%d:" % uid, "dm:%d;" % uid, str(uid))
+
+
+def _dm_unread(conn, user_id):
+    """Hamma shaxsiy suhbatlardagi o'qilmaganlar yig'indisi - chat_dm_list dagi unread lar bilan bir xil, bitta so'rovda."""
+    uid = int(user_id)
+    hide = "" if uid < 0 else " AND m.user_id > 0"
+    return conn.execute(
+        "WITH x AS (" + _DM_XONALAR + ") SELECT COALESCE(SUM((SELECT COUNT(*) FROM chat_messages m "
+        "WHERE m.house=x.room AND m.id>COALESCE(d.last_id, 0) AND m.deleted=0 AND m.user_id<>?" + hide + ")), 0) "
+        "FROM x LEFT JOIN chat_reads d ON d.user_id=? AND d.room=x.room",
+        _dm_args(uid) + (uid, uid)).fetchone()[0]
+
+
 async def chat_dm_list(user_id):
     """Shaxsiy suhbatlar: oxirgi xabari bo'yicha, yangisi tepada."""
     def _do():
         conn = _connect()
         try:
             uid = int(user_id)
-            rooms = conn.execute(
-                "SELECT room, MAX(id) AS last_id FROM ("
-                " SELECT house AS room, id, deleted FROM chat_messages WHERE house >= ? AND house < ? "
-                " UNION ALL "
-                " SELECT house AS room, id, deleted FROM chat_messages INDEXED BY idx_chat_dm2 "
-                " WHERE house >= 'dm:' AND house < 'dm;' AND " + _DM2 + " = ?"
-                ") WHERE deleted=0 GROUP BY room ORDER BY last_id DESC LIMIT 100",
-                ("dm:%d:" % uid, "dm:%d;" % uid, str(uid))).fetchall()
+            rooms = conn.execute(_DM_XONALAR, _dm_args(uid)).fetchall()
             out = []
             for r in rooms:
                 peer = _dm_peer(r["room"], uid)
