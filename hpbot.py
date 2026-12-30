@@ -787,8 +787,7 @@ def register(dp, bot, app, cfg):
             return cors(web.json_response({"error": "unauthorized"}, status=403))
             
         uid = user["id"]
-        stats = await hpcup.user_stats(uid, (await hpcup.current_season())["id"])
-        house = stats.get("house")
+        house = await hpcup.get_house(uid)      # chatga ballar hisobi kerak emas, faqat fakultet
         admin = uid in (_cfg.get("admin_ids") or ())
         banned = await chat_banned(uid)
         # Panel uchun: chatni ochib turganlar (o'qilmaganlar sonini so'rash - chat emas)
