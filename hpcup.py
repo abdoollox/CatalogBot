@@ -531,6 +531,10 @@ def _migrate(conn, users_json):
     # O'qilmaganlar soni faqat indeksdan sanaladi (xabar qatorlari o'qilmaydi)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_ochiq ON chat_messages(house, id, user_id) WHERE deleted=0")
 
+    # Saralanganlar tasmasi va do'stlar reytingi 16 ming odamni to'liq o'qib saralamasin
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_users_sorted ON users(sorted_at) WHERE house IS NOT NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_users_refs ON users(refs) WHERE refs > 0")
+
     # 1) Eski `points.house` dan foydalanuvchilarni tiklaymiz. Ustun
     #    tushirilgandan keyin bu ma'lumot yo'qoladi, shuning uchun avval.
     cols = [r[1] for r in conn.execute("PRAGMA table_info(points)")]
@@ -1924,8 +1928,8 @@ def _feed(conn, limit=50):
     rows = conn.execute(
         "SELECT user_id, COALESCE(first_name, 'Sehrgar') AS name, house, sorted_at "
         "FROM users "
-        "WHERE house IS NOT NULL AND sorted_at IS NOT NULL AND user_id > 0 "
-        "ORDER BY sorted_at DESC "
+        "WHERE house IS NOT NULL AND sorted_at IS NOT NULL AND +user_id > 0 "      # "+": idx_users_sorted ishlasin
+        "ORDER BY sorted_at DESC, user_id ASC "      # bir vaqtda saralanganlar tartibi indeksga bog'liq bo'lmasin
         "LIMIT ?", (limit,)).fetchall()
 
     now = datetime.now(timezone.utc)
