@@ -3028,7 +3028,8 @@ async def main():
     if DASH_TOKEN:
         asyncio.create_task(sheets.read_gz())
 
-    runner = web.AppRunner(app)
+    # access_log yo'q: har so'rovni nginx jurnalga yozadi (manzil, holat kodi) - bu yerda takror edi va bot xabarlarini siqib chiqarardi
+    runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     
     port = int(os.getenv("PORT", 8080))
