@@ -19,6 +19,7 @@ import json
 import random
 import sqlite3
 import asyncio
+import contextlib
 import threading
 import time
 import logging
@@ -344,6 +345,19 @@ def _connect():
     conn.execute("PRAGMA busy_timeout = 5000")
     conn.execute("PRAGMA cache_size = -1024")      # ulanish doim turadi - xotirasi 1 MB dan oshmasin
     return conn
+
+
+@contextlib.contextmanager
+def _ulanish(conn=None):
+    """Berilgan ulanishning o'zi yoki (berilmasa) yangisi - bir so'rovdagi o'qishlarni bitta ulanishga yig'ish uchun."""
+    if conn is not None:
+        yield conn
+        return
+    conn = _connect()
+    try:
+        yield conn
+    finally:
+        conn.close()
 
 
 def _hovuz_yop():
@@ -888,17 +902,16 @@ def _touch_user(conn, user_id, first_name=None, username=None):
             "VALUES (?,NULL,NULL,NULL,NULL,?)", (int(user_id), stamp))
 
 
+def _tanish(user_id, first_name=None, username=None, conn=None):
+    with _ulanish(conn) as conn:
+        if _touch_kerakmi(conn, user_id, first_name, username):
+            _touch_user(conn, user_id, first_name, username)
+            conn.commit()
+
+
 async def touch_user(user_id, first_name=None, username=None):
     """Foydalanuvchini ro'yxatga oladi yoki ismini yangilaydi."""
-    def _do():
-        conn = _connect()
-        try:
-            if _touch_kerakmi(conn, user_id, first_name, username):
-                _touch_user(conn, user_id, first_name, username)
-                conn.commit()
-        finally:
-            conn.close()
-    return await asyncio.to_thread(_do)
+    return await asyncio.to_thread(_tanish, user_id, first_name, username)
 
 
 def _set_lang(user_id, lang):
@@ -950,6 +963,7 @@ def _uy_ozgardi(user_id):
     """Fakultet yozilib, commit qilingandan KEYIN chaqiriladi."""
     _uy_avlod[0] += 1
     _uy_kesh.pop(int(user_id), None)
+    _joriy_eskirdi()
 
 
 async def get_house(user_id):
@@ -1032,6 +1046,7 @@ def _award_referral(user_id):
         refs = conn.execute("SELECT refs FROM users WHERE user_id=?",
                             (inviter_id,)).fetchone()["refs"]
         conn.commit()
+        _joriy_eskirdi()
         return inviter_id, refs
     finally:
         conn.close()
@@ -1239,9 +1254,8 @@ def _muhrla(conn):
                          (row["id"], json.dumps(entry, ensure_ascii=False)))
 
 
-def _can_resort(user_id):
-    conn = _connect()
-    try:
+def _can_resort(user_id, conn=None):
+    with _ulanish(conn) as conn:
         row = conn.execute("SELECT house FROM users WHERE user_id=?",
                            (int(user_id),)).fetchone()
         if not row or not row["house"]:
@@ -1255,8 +1269,6 @@ def _can_resort(user_id):
         if end and datetime.now(timezone.utc) < end:
             return True, until
         return False, until
-    finally:
-        conn.close()
 
 
 async def can_resort(user_id):
@@ -1383,6 +1395,28 @@ async def current_season():
 
 
 _history_cache = {}        # yopilgan mavsum id -> tarix yozuvi (endi o'zgarmaydi)
+# Joriy hafta yozuvi qisqa muddat eslanadi. Ball yoki fakultet yozilganda darhol eskiradi; yosh chegarasi - bazani
+# alohida jarayondagi skript o'zgartirgan holat uchun.
+JORIY_KESH = 15
+_joriy_kesh = {}           # mavsum id -> (yozuv, time.monotonic())
+_joriy_avlod = [0]
+
+
+def _joriy_eskirdi():
+    """Ball/fakultet yozilib, commit qilingandan KEYIN chaqiriladi."""
+    _joriy_avlod[0] += 1
+    _joriy_kesh.clear()
+
+
+def _joriy_yozuv(conn, row, number):
+    bor = _joriy_kesh.get(row["id"])
+    if bor and time.monotonic() - bor[1] < JORIY_KESH and bor[0]["number"] == number:
+        return bor[0]
+    avlod = _joriy_avlod[0]
+    entry = _season_entry(conn, row, number)
+    if avlod == _joriy_avlod[0]:             # hisoblash paytida ball yozilgan bo'lsa eslanmaydi
+        _joriy_kesh[row["id"]] = (entry, time.monotonic())
+    return entry
 
 
 def _season_entry(conn, row, number):
@@ -1435,7 +1469,7 @@ def _cup_history():
                 if row["winner_house"] in wins:
                     wins[row["winner_house"]] += 1
             else:
-                entry = _season_entry(conn, row, number)
+                entry = _joriy_yozuv(conn, row, number)
             seasons.append(entry)
         seasons.reverse()               # yangisi tepada
         return {"seasons": seasons, "wins": wins}
@@ -1463,18 +1497,17 @@ async def cup_history():
     return await asyncio.to_thread(_cup_history)
 
 
+def _last_winner(conn=None):
+    with _ulanish(conn) as conn:
+        row = conn.execute(
+            "SELECT winner_house FROM seasons WHERE status='closed' "
+            "ORDER BY id DESC LIMIT 1").fetchone()
+        return row["winner_house"] if row else None
+
+
 async def last_winner():
     """O'tgan (yopilgan) mavsum g'olibi yoki None."""
-    def _do():
-        conn = _connect()
-        try:
-            row = conn.execute(
-                "SELECT winner_house FROM seasons WHERE status='closed' "
-                "ORDER BY id DESC LIMIT 1").fetchone()
-            return row["winner_house"] if row else None
-        finally:
-            conn.close()
-    return await asyncio.to_thread(_do)
+    return await asyncio.to_thread(_last_winner)
 
 
 # ---------------------------------------------------------------- ball
@@ -1512,6 +1545,7 @@ def _award(user_id, source_type, source_ref, pts, kun=None):
             (int(user_id), season["id"], source_type, str(source_ref),
              int(pts), _utc_iso(now_tk())))
         conn.commit()
+        _joriy_eskirdi()
         # rowcount 0 -> UNIQUE cheklovi ushladi, ya'ni ball avval berilgan
         return cur.rowcount > 0
     finally:
@@ -1561,6 +1595,7 @@ def _award_chess(user_id, game_id, result):
             (int(user_id), season["id"], source_type, str(game_id), int(pts),
              _utc_iso(now_tk())))
         conn.commit()
+        _joriy_eskirdi()
         if cur.rowcount == 0:
             # Shu o'yin uchun ball allaqachon berilgan
             return {"ok": False, "error": "already", "points": 0,
@@ -1616,9 +1651,8 @@ def _by_source(conn, season_id, key_sql, where_sql, args):
     return out
 
 
-def _leaderboard(season_id):
-    conn = _connect()
-    try:
+def _leaderboard(season_id, conn=None):
+    with _ulanish(conn) as conn:
         rows = conn.execute(_ACTIVE_SQL, (season_id, ACTIVE_MIN_POINTS)).fetchall()
         # Fakultet jami ballari qayerdan kelgan - faqat hisobga kirgan (faol)
         # a'zolar ballari, shunda qismlar yig'indisi jami ballga teng bo'ladi.
@@ -1648,8 +1682,6 @@ def _leaderboard(season_id):
                 out.append({"house": h, "total_points": 0, "active_members": 0,
                             "avg_points": 0.0, "qualified": True, "by": _empty_by()})
         return out
-    finally:
-        conn.close()
 
 
 async def leaderboard(season_id):
@@ -1730,8 +1762,9 @@ async def exam_pending(user_id, season_id):
     return await asyncio.to_thread(_do)
 
 
-def _hall(conn, house, user_id, season_id):
-    """Fakultet zali: total, active, va faol a'zolar ro'yxati (kamayish tartibida)."""
+def _hall(conn, house, user_id, season_id, faqat_balli=False):
+    """Fakultet zali: total, active, va a'zolar ro'yxati (kamayish tartibida).
+    faqat_balli - ro'yxatda faqat shu hafta bali borlar (total va active baribir to'liq hisobdan)."""
     if not house or house not in HOUSES:
         return None
 
@@ -1753,6 +1786,8 @@ def _hall(conn, house, user_id, season_id):
     by_user = _by_source(conn, season_id, "p.user_id", "u.house = ?", (house,))
     members = []
     for r in rows:
+        if faqat_balli and r["pts"] <= 0:
+            continue
         raw_name = (r["name"] or "Sehrgar").strip()
         first_word = raw_name.split()[0] if raw_name else "Sehrgar"
         members.append({
@@ -1775,19 +1810,70 @@ def _hall(conn, house, user_id, season_id):
     }
 
 
+def _house_board(house, user_id):
+    with _ulanish() as conn:
+        season = _ensure_season(conn)
+        board = _hall(conn, house, user_id, season["id"])
+        for m in board["members"]:
+            m.pop("username", None)     # boshqa fakultetlarga kerak emas
+        return board
+
+
 async def house_board(house, user_id):
     """Istalgan fakultet zali (fakultet sahifasi uchun): a'zolar va manbalar."""
-    def _do():
-        conn = _connect()
-        try:
-            season = _ensure_season(conn)
-            board = _hall(conn, house, user_id, season["id"])
-            for m in board["members"]:
-                m.pop("username", None)     # boshqa fakultetlarga kerak emas
-            return board
-        finally:
-            conn.close()
-    return await asyncio.to_thread(_do)
+    return await asyncio.to_thread(_house_board, house, user_id)
+
+
+def reyting(user_id, first_name=None, username=None, zal=True):
+    """/api/leaderboard javobi - hammasi bitta ulanishda va bitta navbatda (ilgari 10 ta alohida edi).
+    zal - o'z fakulteti a'zolari ham (faqat bali borlar: ilova boshqasini ko'rsatmaydi)."""
+    with _ulanish() as conn:
+        if first_name or username:
+            try:
+                _tanish(user_id, first_name, username, conn)
+            except Exception:
+                conn.rollback()
+        season = _ensure_season(conn)
+        sid = season["id"]
+        table = _leaderboard(sid, conn)
+        stats = _user_stats(user_id, sid, conn)
+        gap = compute_gap(table, stats)
+        allowed, until = _can_resort(user_id, conn)
+        me = {
+            "house": stats["house"],
+            "points": stats["points"],
+            "by": stats["by"],
+            "caps": stats["caps"],
+            "max_points": stats["max_points"],
+            "is_active": stats["is_active"],
+            "to_active": stats["to_active"],
+            "house_rank": stats["house_rank"],
+            "badges": stats["badges"],
+            # Spetsifikatsiyada bu ikkisi /api/profile da, lekin shu yerga ham
+            # qo'shildi: WebApp qayta saralanish tugmasini ko'rsatish uchun
+            # ikkinchi so'rov yubormasin.
+            "can_resort": allowed,
+            "resort_until": until,
+            "qayta": bool(allowed and until == QAYTA_GACHA),     # testni qayta topshirish (19-sentabrgacha saralanganlar)
+            "exam_pending": _exam_pending(conn, user_id, sid),
+            "sardor": sardormi(user_id),
+            "shogird": shogird_fanlari(user_id),
+        }
+        if gap:
+            me["gap"] = gap
+        resp = {
+            "season": {"id": sid, "ends_at": season["ends_at"], "prev_winner": _last_winner(conn)},
+            "houses": table,
+            "me": me,
+            "sardors": sardorlar(),
+        }
+        hall = _hall(conn, stats["house"], user_id, sid, faqat_balli=True) if zal else None
+        if hall:
+            resp["hall"] = hall
+        feed = _feed(conn, 50)
+        if feed:
+            resp["feed"] = feed
+        return resp
 
 
 # ---------------------------------------------------------------- onlayn
@@ -1962,9 +2048,8 @@ async def feed(limit=50):
     return await asyncio.to_thread(_do)
 
 
-def _user_stats(user_id, season_id):
-    conn = _connect()
-    try:
+def _user_stats(user_id, season_id, conn=None):
+    with _ulanish(conn) as conn:
         row = conn.execute("SELECT house FROM users WHERE user_id=?",
                            (int(user_id),)).fetchone()
         house = row["house"] if row else None
@@ -2006,8 +2091,6 @@ def _user_stats(user_id, season_id):
             "badges": codes,
             "remaining_today": _remaining_today(conn, user_id, season_id),
         }
-    finally:
-        conn.close()
 
 
 async def user_stats(user_id, season_id):
@@ -2295,6 +2378,7 @@ def _finalize(conn, season_id):
                  (winner, season_id))
     _history_cache.pop(season_id, None)
     conn.commit()
+    _joriy_eskirdi()
     return {"closed_id": season_id, "winner_house": winner,
             "badges": badges, "galleons": galleons, "table": _leaderboard(season_id)}
 

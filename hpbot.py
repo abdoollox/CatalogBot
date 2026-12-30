@@ -333,61 +333,15 @@ async def api_leaderboard(request):
     if not user:
         return cors(web.json_response({"ok": False, "error": "bad_auth"}, status=403))
 
-    first_name = user.get("first_name")
-    username = user.get("username")
-    if first_name or username:
-        try:
-            await hpcup.touch_user(user["id"], first_name, username)
-        except Exception:
-            pass
+    # ?zal=0 - yangi ilova a'zolar ro'yxatini bu yerdan olmaydi (fakultet sahifasi uni /api/cup/house dan oladi)
+    zal = request.query.get("zal") != "0"
 
-    season = await hpcup.current_season()
-    table = await hpcup.leaderboard(season["id"])
-    stats = await hpcup.user_stats(user["id"], season["id"])
-    gap = hpcup.compute_gap(table, stats)
-    allowed, until = await hpcup.can_resort(user["id"])
-    exam_pending = await hpcup.exam_pending(user["id"], season["id"])
-    hall = await hpcup.hall(stats.get("house"), user["id"], season["id"])
-    feed = await hpcup.feed(limit=50)
-
-    hpcup.presence_mark(user["id"], stats.get("house"))
-
-    me = {
-        "house": stats["house"],
-        "points": stats["points"],
-        "by": stats["by"],
-        "caps": stats["caps"],
-        "max_points": stats["max_points"],
-        "is_active": stats["is_active"],
-        "to_active": stats["to_active"],
-        "house_rank": stats["house_rank"],
-        "badges": stats["badges"],
-        # Spetsifikatsiyada bu ikkisi /api/profile da, lekin shu yerga ham
-        # qo'shildi: WebApp qayta saralanish tugmasini ko'rsatish uchun
-        # ikkinchi so'rov yubormasin.
-        "can_resort": allowed,
-        "resort_until": until,
-        "qayta": bool(allowed and until == hpcup.QAYTA_GACHA),     # testni qayta topshirish (19-sentabrgacha saralanganlar)
-        "exam_pending": exam_pending,
-        "sardor": hpcup.sardormi(user["id"]),
-        "shogird": hpcup.shogird_fanlari(user["id"]),
-    }
-    if gap:
-        me["gap"] = gap
-
-    resp = {
-        "season": {"id": season["id"], "ends_at": season["ends_at"],
-                   "prev_winner": await hpcup.last_winner()},
-        "houses": table,
-        "me": me,
-        "sardors": await asyncio.to_thread(hpcup.sardorlar),
-    }
-    if hall:
-        resp["hall"] = hall
-    if feed:
-        resp["feed"] = feed
-
-    return cors(web.json_response(resp))
+    def _hisob():
+        resp = hpcup.reyting(user["id"], user.get("first_name"), user.get("username"), zal)
+        return resp["me"]["house"], _matn(resp)
+    house, matn = await asyncio.to_thread(_hisob)
+    hpcup.presence_mark(user["id"], house)
+    return cors(_tayyor(web, matn))
 
 
 async def api_referrals(request):
@@ -427,9 +381,11 @@ async def api_cup_house(request):
     house = request.query.get("house")
     if house not in hpcup.HOUSES:
         return cors(web.json_response({"ok": False, "error": "bad_house"}, status=400))
-    board = await hpcup.house_board(house, user["id"])
-    board["ok"] = True
-    return cors(web.json_response(board))
+    def _hisob():
+        board = hpcup._house_board(house, user["id"])
+        board["ok"] = True
+        return _matn(board)
+    return cors(_tayyor(web, await asyncio.to_thread(_hisob)))
 
 
 async def api_cup_feed(request):
@@ -443,7 +399,8 @@ async def api_cup_feed(request):
     if not user:
         return cors(web.json_response({"ok": False, "error": "bad_auth"}, status=403))
 
-    return cors(web.json_response({"ok": True, "feed": await hpcup.feed(limit=FEED_FULL_LIMIT)}))
+    feed = await hpcup.feed(limit=FEED_FULL_LIMIT)
+    return cors(_tayyor(web, await asyncio.to_thread(_matn, {"ok": True, "feed": feed})))
 
 
 async def api_cup_history(request):
@@ -457,13 +414,15 @@ async def api_cup_history(request):
     if not user:
         return cors(web.json_response({"ok": False, "error": "bad_auth"}, status=403))
 
-    history = await hpcup.cup_history()
-    history["ok"] = True
-    try:                                         # kubok marosimi: o'quvchining shu haftalardagi hissasi (egasi, 2026-10-19)
-        history["me"] = await asyncio.to_thread(hpcup.kubok_men, int(user["id"]))
-    except Exception as e:
-        logging.error("Kubok hissasi olinmadi: %s", e)
-    return cors(web.json_response(history))
+    def _hisob():
+        history = hpcup._cup_history()
+        history["ok"] = True
+        try:                                     # kubok marosimi: o'quvchining shu haftalardagi hissasi (egasi, 2026-10-19)
+            history["me"] = hpcup.kubok_men(int(user["id"]))
+        except Exception as e:
+            logging.error("Kubok hissasi olinmadi: %s", e)
+        return _matn(history)
+    return cors(_tayyor(web, await asyncio.to_thread(_hisob)))
 
 
 async def api_presence(request):
