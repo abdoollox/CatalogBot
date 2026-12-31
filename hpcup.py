@@ -842,6 +842,7 @@ def _init(users_json):
         conn.executescript(SCHEMA)
         _migrate(conn, users_json)
         conn.commit()
+        _takror_mavsumlar(conn)
         _ensure_season(conn)
     finally:
         conn.close()
@@ -1355,6 +1356,51 @@ async def sorted_users():
 
 # ---------------------------------------------------------------- mavsum
 
+_mavsum_qulf = threading.RLock()
+
+
+def _faol_mavsum(conn):
+    return conn.execute("SELECT * FROM seasons WHERE status='active' ORDER BY id DESC LIMIT 1").fetchone()
+
+
+def _takror_mavsumlar(conn):
+    """Bir haftaga ochilib qolgan bo'sh takror mavsumlarni olib tashlaydi va qaytarilmasligi uchun indeks qo'yadi.
+
+    Faqat hech qaysi jadvalda izi yo'q VA shu haftaning boshqa mavsumi bor qatorlar olinadi; nusxasi seasons_takror da.
+    Shu mavsum haqida ketgan bo'sh kubok xatlari ham yashiriladi (yumshoq o'chirish).
+    """
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='idx_seasons_faol'").fetchone():
+        return []
+    jadval = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+              if r[0] != "seasons_takror" and any(c[1] == "season_id" for c in conn.execute("PRAGMA table_info(%s)" % r[0]))]
+    hafta = {}
+    for r in conn.execute("SELECT id, starts_at FROM seasons ORDER BY id").fetchall():
+        izi = any(conn.execute("SELECT 1 FROM %s WHERE season_id=? LIMIT 1" % t, (r["id"],)).fetchone() for t in jadval)
+        hafta.setdefault(r["starts_at"], []).append((r["id"], izi))
+    olish = []
+    for x in hafta.values():
+        if len(x) > 1:
+            bosh = [i for i, izi in x if not izi]
+            olish += bosh if len(bosh) < len(x) else bosh[:-1]       # hammasi bo'sh bo'lsa - oxirgisi qoladi
+    conn.execute("CREATE TABLE IF NOT EXISTS seasons_takror (id INTEGER PRIMARY KEY, starts_at TEXT, ends_at TEXT, "
+                 "status TEXT, winner_house TEXT)")
+    pochta = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pochta'").fetchone()
+    for i in olish:
+        conn.execute("INSERT OR IGNORE INTO seasons_takror SELECT id, starts_at, ends_at, status, winner_house FROM seasons WHERE id=?", (i,))
+        conn.execute("DELETE FROM seasons WHERE id=?", (i,))
+        if pochta:
+            conn.execute("UPDATE pochta SET ochirildi=? WHERE tur='kubok' AND qadam=? AND ochirildi IS NULL",
+                         (_utc_iso(now_tk()), str(i)))
+    try:
+        conn.execute("CREATE UNIQUE INDEX idx_seasons_faol ON seasons(starts_at) WHERE status='active'")
+    except sqlite3.IntegrityError as e:
+        logging.error("Takror faol mavsum qoldi, indeks qo'yilmadi: %s", e)
+    conn.commit()
+    if olish:
+        logging.info("Takror mavsumlar olib tashlandi: %s", olish)
+    return olish
+
+
 def _ensure_season(conn):
     """Joriy haftaga mos faol mavsumni qaytaradi, kerak bo'lsa yaratadi.
 
@@ -1363,23 +1409,22 @@ def _ensure_season(conn):
     ball bergan birinchi foydalanuvchi uni bexosdan yopib yuborgan.
     Endi to'liq yopish jarayoni chaqiriladi.
     """
-    starts, ends = season_bounds()
-
-    row = conn.execute(
-        "SELECT * FROM seasons WHERE status='active' ORDER BY id DESC LIMIT 1"
-    ).fetchone()
-
-    if row:
-        if row["starts_at"] == starts:
-            return dict(row)
-        _finalize(conn, row["id"])      # g'olib + nishonlar
-
-    cur = conn.execute(
-        "INSERT INTO seasons (starts_at, ends_at, status) VALUES (?,?,'active')",
-        (starts, ends))
-    conn.commit()
-    return dict(conn.execute(
-        "SELECT * FROM seasons WHERE id=?", (cur.lastrowid,)).fetchone())
+    row = _faol_mavsum(conn)
+    if row and row["starts_at"] == season_bounds()[0]:
+        return dict(row)
+    # Hafta almashdi. Shu lahzada bir necha so'rov birga keladi: eskisini yopish va yangisini ochish faqat bittasida,
+    # qolganlari kutadi va tayyorini oladi (2026-12-31: har hafta bir nechta bo'sh takror hafta ochilib qolgan edi).
+    conn.commit()                       # kutish paytida bazaning yozish qulfi ushlab turilmasin
+    with _mavsum_qulf:
+        row = _faol_mavsum(conn)
+        starts, ends = season_bounds()
+        if row:
+            if row["starts_at"] == starts or _yopilmoqda["bor"]:     # bor - yopish ilgagi ichidan chaqirildi
+                return dict(row)
+            _finalize(conn, row["id"])      # g'olib + nishonlar
+        conn.execute("INSERT OR IGNORE INTO seasons (starts_at, ends_at, status) VALUES (?,?,'active')", (starts, ends))
+        conn.commit()
+        return dict(_faol_mavsum(conn))
 
 
 def _current_season():
@@ -2394,8 +2439,9 @@ def _close_season(season_id=None):
                 return None
             season_id = row["id"]
 
-        result = _finalize(conn, season_id)
-        result["new_season_id"] = _ensure_season(conn)["id"]
+        with _mavsum_qulf:
+            result = _finalize(conn, season_id)
+            result["new_season_id"] = _ensure_season(conn)["id"]
         return result
     finally:
         conn.close()
@@ -2410,7 +2456,8 @@ def _recount(season_id):
     """Yopilgan mavsumni qayta hisoblaydi (1.0 xatosidan keyin tiklash uchun)."""
     conn = _connect()
     try:
-        return _finalize(conn, season_id)
+        with _mavsum_qulf:
+            return _finalize(conn, season_id)
     finally:
         conn.close()
 
