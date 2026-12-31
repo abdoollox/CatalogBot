@@ -18,10 +18,10 @@ services:
       - ./data/users_db.json:/app/users_db.json
       - ./google_key.json:/app/google_key.json:ro
 
-    # Serverda 961 MB xotira va 5 ta konteyner bor. Bot odatda ~150 MB
-    # ishlatadi; 384 MB zaxira bilan yetadi va bir kunda butun xotirani
-    # yeb qo'yishiga yo'l qo'ymaydi.
-    mem_limit: 384m
+    # Serverda 2 GB xotira bor (2026-12-31 dan; oldin 961 MB, chegara 384 MB
+    # edi va kechqurun 357 MB ga yetardi). Chegara butun xotirani yeb
+    # qo'yishiga yo'l qo'ymaydi.
+    mem_limit: 640m
 
     # Bot har bir so'rovni yozib boradi va bu fayllar cheksiz o'sadi.
     # Uchta 10 MB lik fayldan ortig'i saqlanmaydi (jami 30 MB).

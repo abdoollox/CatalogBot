@@ -418,6 +418,46 @@ async def amain():
             os.remove(os.path.join(hppleyer.KESH, f))
     eski_z, hppleyer.TOLA_ZAXIRA = hppleyer.TOLA_ZAXIRA, 1 << 60
     check("diskda joy kam - saqlanmaydi", await hppleyer._tola_yasa("hp3_uz@hd", n3) is False)
+    hppleyer.TOLA_ZAXIRA = 0
+    check("film zaxirasi alohida: serialga joy qoldiriladi", await hppleyer._tola_yasa("hp3_uz@hd", n3, 1 << 60) is False)
+
+    # Fon: filmlar faqat tunda, o'z zaxirasi bilan
+    asl = hppleyer._tola_yasa, hppleyer.nusxa, hppleyer._tola, hppleyer.ready, hppleyer._tun, asyncio.sleep
+    soralgan = []
+    async def yasa(k, it, z=None):
+        soralgan.append((k, z))
+        return False
+    class Tamom(Exception):
+        pass
+    async def uxla(t):
+        if t == 120:
+            raise Tamom
+    hppleyer._tola_yasa, hppleyer._tola, hppleyer.ready = yasa, lambda *a: False, lambda: True
+    hppleyer.nusxa = lambda k: {"mid": 1, "size": 10, "mime": "video/mp4", "dur": 1}
+    natija = {}
+    asyncio.sleep = uxla
+    try:
+        for tun in (False, True):
+            hppleyer._tun = lambda t=tun: t
+            soralgan.clear()
+            try:
+                await hppleyer._tola_fon()
+            except Tamom:
+                pass
+            natija[tun] = [x for x in soralgan if x[0] in hppleyer.TOLA]
+    finally:
+        hppleyer._tola_yasa, hppleyer.nusxa, hppleyer._tola, hppleyer.ready, hppleyer._tun, asyncio.sleep = asl
+    check("kunduzi filmlar yuklab olinmaydi", natija[False] == [])
+    check("tunda 11 film, 6 GB zaxira bilan", len(natija[True]) == 11 and all(z == 6 * 1024 ** 3 for _, z in natija[True]))
+    asl_t = hppleyer.time.time
+    try:
+        kun = []
+        for soat in (1, 2, 8, 9, 22):
+            hppleyer.time.time = lambda s=soat: 1767139200 + (s - 5) * 3600      # 2025-12-31 00:00 UTC asosida, Toshkent soati
+            kun.append(hppleyer._tun())
+    finally:
+        hppleyer.time.time = asl_t
+    check("tinch soat 02:00-09:00 Toshkent", kun == [False, True, True, False, False])
     hppleyer.TOLA_ZAXIRA, hppleyer.TOLA_QISM = eski_z, eski_q
     hppleyer.KESH_BOSH = eski_bosh
 
@@ -445,11 +485,11 @@ async def amain():
     hppleyer._yol_och, hppleyer.YOL_OYNA, hppleyer.YOL_HAJM = soxta_och, 0.3, 2 * 1024 * 1024
     mij = types_.SimpleNamespace(session=types_.SimpleNamespace(dc_id=2))
     doc = types_.SimpleNamespace(id=1, access_hash=1, file_reference=b"", dc_id=2)
-    ok = True
+    mos = True
     for _ in range(12):
         j = await asyncio.gather(*[hppleyer._yoldan(mij, doc, o * hppleyer.BLOK, hppleyer.BLOK) for o in range(6)])
-        ok = ok and b"".join(j) == KATTA
-    check("bir nechta ulanishdan olingan fayl aynan to'g'ri", ok)
+        mos = mos and b"".join(j) == KATTA
+    check("bir nechta ulanishdan olingan fayl aynan to'g'ri", mos)
     check("sekin ulanish yangisiga almashdi, qolganlari turibdi",
           len(ochildi) == 4 and ochildi[0] not in [y.s for y in hppleyer._yollar] and len(hppleyer._yollar) == 3)
     check("tez ulanishlar ko'proq ishlagan", ochildi[0].n * 3 < ochildi[1].n)

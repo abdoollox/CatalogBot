@@ -71,7 +71,11 @@ DISK_BOLAK = 512 * 1024           # diskdagi nusxadan bir marta o'qiladigan bo'l
 KUT_T = 25                        # soniya: bo'lak shuncha vaqtda kelmasa qayta so'raladi
 MAX_TG = 20                       # Telegram'dan olayotgan oqimlar shundan oshsa yangi tomosha "band" (diskdagilar kirmaydi)
 MAX_DISK = 110                    # to'liq saqlangan (diskdagi) nusxa uchun jami oqimlar chegarasi
-TOLA = ("hp1_uz@hd",)             # serial qismlaridan (MP4) tashqari serverda TO'LIQ saqlanadigan nusxalar
+TOLA = tuple(f + "_uz@hd" for f in ("hp1", "hp2", "hp3", "hp4", "hp5", "hp6", "hp7", "hp8", "fb1", "fb2", "fb3"))
+                                  # serial qismlaridan (MP4) tashqari serverda TO'LIQ saqlanadigan nusxalar: eng ko'p
+                                  # ko'riladigan o'zbekcha HD (jami ~10,4 GB). 2026-12-31: disk 40 GB bo'ldi
+TOLA_SOAT = (2, 9)                # filmlar faqat shu soatlarda (Toshkent) olinadi - tomoshabinlar navbatini band qilmasin
+TOLA_FILM_ZAXIRA = 6 * 1024 ** 3  # filmlar uchun: diskda shuncha joy yangi serial qismlariga qolsin
 TOLA_QISM = 64 * 1024 * 1024      # to'liq saqlash shunday bo'laklarda: tayyor bo'lagi darrov ishlatiladi
 TOLA_ZAXIRA = 1300 * 1024 * 1024  # (2026-12-26 gacha 2,5 GB edi - o'zbekcha Full HD sig'masdi) diskda kamida shuncha bo'sh joy qolsin
 
@@ -659,7 +663,12 @@ def _tola(vkey, item):
     return 0 < item["size"] <= pos
 
 
-async def _tola_yasa(vkey, item):
+def _tun():
+    """Hozir tinch soatmi (Toshkent)."""
+    return TOLA_SOAT[0] <= time.gmtime(time.time() + 5 * 3600).tm_hour < TOLA_SOAT[1]
+
+
+async def _tola_yasa(vkey, item, zaxira=None):
     """Butun faylni bo'lak-bo'lak diskka oladi (boshi va mundarijasi _kesh_yasa'da). Uzilsa keyingi safar davom etadi."""
     await _kesh_yasa(vkey, item)
     m = _meta.get(vkey) or {}
@@ -672,7 +681,7 @@ async def _tola_yasa(vkey, item):
             pos = bor
             continue
         n = min(pos - pos % TOLA_QISM + TOLA_QISM, item["size"]) - pos
-        if shutil.disk_usage(KESH).free < TOLA_ZAXIRA + n:
+        if shutil.disk_usage(KESH).free < (TOLA_ZAXIRA if zaxira is None else zaxira) + n:
             logging.warning("Pleyer: diskda joy kam, %s to'liq saqlanmadi", vkey)
             return False
         yol, soni = _kesh_nomi(vkey, item, pos, n), 0
@@ -698,11 +707,14 @@ async def _tola_fon():
     await asyncio.sleep(15)
     while True:
         for vkey in [v["v"] for f in hpserial.qismlar() for v in versions(f)] + list(TOLA):
+            film = vkey in TOLA
+            if film and not _tun():
+                continue
             it = nusxa(vkey)
             if not ready() or not it or not it["size"] or it["mime"] != "video/mp4" or _tola(vkey, it):
                 continue
             try:
-                if await _tola_yasa(vkey, it):
+                if await _tola_yasa(vkey, it, TOLA_FILM_ZAXIRA if film else None):
                     logging.info("Pleyer: %s to'liq saqlandi", vkey)
             except Exception as e:
                 logging.warning("Pleyer: %s to'liq saqlanmadi: %s: %s", vkey, type(e).__name__, e)
