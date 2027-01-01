@@ -9,3 +9,5 @@ pillow==11.3.0
 # Ilova ichidagi pleyer: katta fayllarni Telegram'dan olish (MTProto); cryptg - tez shifrlash
 telethon==1.45.0
 cryptg==0.5.2
+# AI qahramonlar (hpqahramon.py)
+anthropic==0.125.0

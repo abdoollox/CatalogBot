@@ -41,6 +41,7 @@ import hpserial
 import hpkitob
 import hppleyer
 import hpprofil
+import hpqahramon
 import hpdars
 import hpqoriq
 import hpissiq
@@ -2966,6 +2967,13 @@ async def main():
         asyncio.create_task(hpmjang.kuzatuvchi())
     except Exception as qoriq_error:
         logging.error("Qo'riqxona moduli ishga tushmadi: %s", qoriq_error)
+
+    # --- AI qahramonlar bilan suhbat (Claude; darslardan keyin) ---
+    try:
+        hpqahramon.register(dp, bot, app, {"verify_init_data": verify_init_data, "cors": _cors, "admin_ids": ADMIN_IDS})
+        asyncio.create_task(hpqahramon.kuzatuvchi())
+    except Exception as qahramon_error:
+        logging.error("Qahramonlar moduli ishga tushmadi: %s", qahramon_error)
 
     # --- Sehrgar profili (boshqa odamni ko'rish) ---
     try:
