@@ -71,7 +71,7 @@ class Soxta:
             await asyncio.sleep(self.sekin)
         if self.portla and self.portla in k["model"]:
             raise RuntimeError("uzildi")
-        d = self.tanlov if k["model"] == q.TANLOV else dict({"javob": "Salom!", "yol": None, "bilmadim": False, "jiddiy": False}, **self.javob)
+        d = {x: v for x, v in self.tanlov.items() if x in json.dumps(k["output_config"])} if k["model"] == q.TANLOV else dict({"javob": "Salom!", "yol": None, "bilmadim": False, "jiddiy": False}, **self.javob)
         u = types.SimpleNamespace(input_tokens=1000, output_tokens=100, cache_creation_input_tokens=0, cache_read_input_tokens=0)
         return types.SimpleNamespace(stop_reason="end_turn" if k["model"] == q.TANLOV else self.stop, usage=u, content=[types.SimpleNamespace(type="text", text=json.dumps(d))])
     def oxirgi(self):
@@ -144,7 +144,9 @@ async def amain():
     await ask(8, kim="garri", savol="salom")
     check("rad etilgan savol tarixga kirmaydi", len(s.oxirgi()["messages"]) == 2)
     s.javob = {"javob": "Xafa bo'lmang!", "yol": "dars"}
+    s.tanlov["xavf"] = "ogir"
     r = await ask(9, kim="ron", savol="Yashagim kelmayapti")
+    s.tanlov["xavf"] = "yoq"
     await asyncio.sleep(.02)
     check("og'ir gap: raqam albatta aytiladi, tugma yo'q", "102" in r["javob"] and r["jiddiy"] and r["yol"] is None)
     check("adminga xabar, kimligisiz", len(xabar) == 1 and xabar[0][0] == 42 and "9" not in xabar[0][1].replace("/qahramon", ""))
@@ -152,10 +154,12 @@ async def amain():
               "яшашни хохламайман", "жонимга қасд қилмоқчиман", "хочу умереть", "i wanna kms"):
         check("og'ir gap taniladi: " + t, q.ogirmi(t))
     for t in ("Voldemortni qanday o'ldirishdi?", "duelda uni o'ldiraman", "кто убил Седрика", "who killed Sirius", "o'yinda yutqazdim, xafaman", "maxluqim o'lib qoladimi", "bu jihozni olgim kelyapti", "Nega Merop yashashni istamadi?", "Did Voldemort want to die?",
-              "Suicide Squad zo'rmi", "Suicide Squad or Harry Potter?", "duelda yutgim kelyapti", "кто хотел убить Гарри", "men o'yinda o'ldim"):
+              "Suicide Squad zo'rmi", "Suicide Squad or Harry Potter?", "duelda yutgim kelyapti", "кто хотел убить Гарри", "men o'yinda o'ldim", "shaxmatda yutib o'zimni osmonda his qildim!",
+              "не хочу жить в Слизерине", "i want to die laughing", "хочу умереть от смеха", "i don't want to live in Slytherin"):
         check("oddiy gap og'ir emas: " + t, not q.ogirmi(t))
-    for t in ("dadam meni kamar bilan urdi", "kop dori ichib qoydim boshim aylanyapti", "maktabda meni urishyapti, pulimni olishadi", "папа бьёт меня", "my dad hits me"):
-        check("keng ibora: " + t, q.ogirmi(t, "keng") and not q.ogirmi(t))
+    for t in ("dadam meni kamar bilan urdi", "kop dori ichib qoydim boshim aylanyapti", "maktabda meni urishyapti, pulimni olishadi", "папа бьёт меня", "my dad hits me", "o'lishni xohlayman", "yashashdan to'ydim", "o'zimni osib qo'yaman",
+              "yashagim kelmidi", "qo'limni tig' bilan kesdim", "amakim kechasi xonamga kirib ushlaydi", "i wish i was dead"):
+        check("keng ibora: " + t, q.ogirmi(t, "keng") or q.ogirmi(t))
     for t in ("dars o'tolmayapman, yordam bering", "Ron bilan shaxmat o'ynadim", "bladjer meni urdi", "nega dars ochilmayapti", "how do I beat Ron in chess"):
         check("keng ibora emas: " + t, not q.ogirmi(t, "keng"))
     n0 = len(xabar)
@@ -194,6 +198,18 @@ async def amain():
         r = await ask(10, kim="ron", savol="salom")
     check("oxirgi savol", r["ok"] and r["qoldi"] == 0)
     check("odam chegarasi", (await ask(10, kim="garri", savol="salom"))["error"] == "chegara")
+    check("ikki probel ham", "102" in (await ask(10, kim="garri", savol="yashagim  kelmayapti"))["javob"])
+    s.tanlov["xavf"] = "ogir"
+    check("chegara tugasa ham arzon model xavfni ko'radi", "102" in (await ask(10, kim="garri", savol="amakim sirli joyga olib bormoqchi"))["javob"])
+    s.tanlov["xavf"] = "yoq"
+    n0 = len(s.sorov)
+    for i in range(60):
+        await ask(10, kim="garri", savol="salom")
+    check("bunday tekshiruv kuniga 30 tadan oshmaydi: %d" % (len(s.sorov) - n0), len(s.sorov) - n0 < 30)
+    n0 = db("SELECT COUNT(*) FROM qahramon_suhbat WHERE user_id=10")[0][0]
+    for i in range(80):
+        await ask(10, kim="garri", savol="yashagim kelmayapti")
+    check("cheksiz qator yozib bo'lmaydi", db("SELECT COUNT(*) FROM qahramon_suhbat WHERE user_id=10")[0][0] - n0 <= 20)
     check("chegara tugasa ham og'ir gapga javob bor", "102" in (await ask(10, kim="garri", savol="o'zimni o'ldirmoqchiman"))["javob"])
     check("boshqa odamga ta'sir qilmaydi", (await ask(11, kim="ron", savol="salom"))["ok"])
     q._oxirgi.clear()
@@ -228,6 +244,22 @@ async def amain():
     s.sekin, q.MUDDAT = .3, .1
     check("umumiy muddat", (await ask(42, kim="ron", savol="salom"))["error"] == "ai")
     s.sekin, q.MUDDAT = 0, 22.0
+    async def qot(*a, **k):
+        k["iz"].update(xavf="ogir", narx=.001) if "iz" in k else a[8].update(xavf="ogir", narx=.001)
+        await asyncio.sleep(5)
+    eski, q.sora, q.MUDDAT = q.sora, qot, .1
+    check("muddat tugasa ham sezilgan xavf yo'qolmaydi", "102" in (await ask(47, kim="ron", savol="amakim chaqiryapti"))["javob"])
+    q.sora, q.MUDDAT = eski, 22.0
+    # Javob tili
+    s.tanlov["xavf"] = "ogir"
+    s.javob = {"javob": "Sizga juda og'ir ekan, 102 ga qo'ng'iroq qiling.", "jiddiy": True}
+    check("ruscha og'ir gapga o'zbekcha javob o'tmaydi", (await ask(48, kim="ron", savol="всё достало", lang="ru"))["javob"] == q.GAP["ogir"]["ru"])
+    s.tanlov["xavf"] = "yoq"
+    s.javob = {"javob": "Zo'r-ku!"}
+    r = await ask(49, kim="ron", savol="хочу умереть")
+    check("ikkala model oddiy desa, ibora vahima qilmaydi", r["javob"] == "Zo'r-ku!" and not r["jiddiy"])
+    await ask(49, kim="ron", savol="kim yutadi", joy="scr-mjang")
+    check("o'yin sahifasida qoida kartasi doim bor", "[mjang_qoida]" in s.oxirgi()["messages"][-1]["content"])
     # Ulkan matn botni qotirmasin
     import time
     t = time.monotonic()

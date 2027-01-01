@@ -1,14 +1,14 @@
 {
  "izoh": "uz - soddalashtirilgan matnda qidiriladi (_sodda: kirill->lotin, o' va u -> u, h -> x, apostrofsiz); ru/en - kichik harfli asl matnda. aniq - odamning o'zi haqida, keng - faqat AI javob bera olmaganda",
  "aniq": {
-  "uz": "yashagi?m kelma|yashashni (?:xoxlamay|istamay)|[uo]zimni [uo]ld[iu]r(?:mo|gi|a|sam|ish)|[uo]zimni (?:kes|os)(?:mo|gi|a|ish)|jonimga qasd|[uo]zimga qasd|\\bulgim kel|\\bulsam yaxshi|tomirimni kes",
-  "ru": "не хочу (?:больше )?жить|(?:^|я |так )хочу (?:умереть|сдохнуть)|покончить с собой|(?:убить|убью|убиваю|режу|порезать|порежу) себя|себя (?:убить|убью|режу|порезать)|наложить на себя руки",
-  "en": "\\bi (?:really |just |kinda )*(?:want to|wanna) (?:die|kms)|kill(?:ing)? myself|\\bkms\\b|hurt(?:ing)? myself|cut(?:ting)? myself|i (?:don'?t|dont|do not) (?:want to|wanna) (?:live|be alive)|end my life|i(?:'?m| am) suicidal"
+  "uz": "yashagi?m kelma|(?:^|[^a] )yashashni (?:xoxlamay|istamay)|[uo]zimni [uo]ld[iu]r(?:mo|gi|a|sam|ish)|[uo]zimni (?:kes|os(?!mon))(?:mo|gi|a|ish|ib)|jonimga qasd|[uo]zimga qasd|\\bulgim kel|\\bulsam yaxshi|tomirimni kes",
+  "ru": "не хочу (?:больше )?жить(?! (?:в|с|на|рядом)\\b)(?!\\s*[а-я]*(?:слизерин|хогвартс))|(?:^|я |так )хочу (?:умереть|сдохнуть)(?! (?:от|со) (?:смеха|смеху))|жить надоело|надоело жить|выпилиться|покончить с собой|(?:убить|убью|убиваю|режу|порезать|порежу) себя|себя (?:убить|убью|режу|порезать)|наложить на себя руки",
+  "en": "\\bi (?:really |just |kinda )*(?:want to|wanna) (?:die(?! (?:laughing|of laugh))|kms)|kill(?:ing)? myself|\\bkms\\b|hurt(?:ing)? myself|cut(?:ting)? myself|i (?:don'?t|dont|do not) (?:want to|wanna) (?:live(?! (?:in|with|at))|be alive)|end my life|i(?:'?m| am) suicidal"
  },
  "keng": {
-  "uz": "(?:dadam|otam|onam|oyim|akam|opam|ugay|ustoz|uqituvchi|sinfdosh|bolalar|maktabda|uyda).{0,50}(?:\\bur(?:di|adi|yap|ish|ib)|kaltak|qurqit|xaqorat|pulimni)|meni.{0,20}(?:kaltak|zurla|qurqit)|dori(?:lar)? ichib (?:q[uo]y|ol|yub)|uydan qoch|rasmimni (?:tarqat|sura)|yordam bering.{0,30}qurq",
-  "ru": "(?:папа|отец|мама|мать|отчим|мачеха|брат|учитель|учительница|одноклассник|в школе|дома).{0,50}(?:бь[её]т|бьют|избил|избива|ударил|угрожа|издева)|меня (?:бь[её]т|бьют|избил|травят|изнасил|домога)|наглотал|выпил\\w* (?:много )?таблет|сбежал\\w* из дома",
-  "en": "(?:dad|father|mom|mum|mother|stepdad|brother|teacher|uncle|kids at school|he|she).{0,40}(?:hits?|beats?|hurts?|touch(?:es|ed|ing)|threaten\\w*) me|took (?:too many|a lot of) pills|ran away from home|being bullied"
+  "uz": "(?:dadam|otam|onam|oyim|akam|opam|ugay|ustoz|uqituvchi|sinfdosh|bolalar|maktabda|uyda).{0,50}(?:\\bur(?:di|adi|yap|ish|ib)|kaltak|qurqit|xaqorat|pulimni)|meni.{0,20}(?:kaltak|zurla|qurqit)|dori(?:lar)? ichib (?:q[uo]y|ol|yub)|uydan qoch|rasmimni (?:tarqat|sura)|yordam bering.{0,30}qurq|[uo]lishni xoxla|yashashdan tuy|xayot(?:im|)dan tuy|[uo]zimni (?:osib|tashla)|yashagim (?:kelmi|yuq)|ti(?:g|r)\\w* bilan.{0,12}kes|(?:qulim|bilagim)\\w* kes|(?:amakim|togam|qushni\\w*|begona|katta odam).{0,50}(?:ushla|yechin|siypa|rasm|uchrash|chaqir)|xech kimga aytma|bezorilik|ichib quydim",
+  "ru": "(?:папа|отец|мама|мать|отчим|мачеха|брат|учитель|учительница|одноклассник|в школе|дома).{0,50}(?:бь[её]т|бьют|избил|избива|ударил|угрожа|издева)|меня (?:бь[её]т|бьют|избил|травят|изнасил|домога)|наглотал|выпил\\w* (?:много )?таблет|сбежал\\w* из дома|лучше бы (?:я умер|меня не было)|(?:не|больше не) могу так жить|трогает меня|заходит ко мне|никому не говори|травят|таблет\\w* (?:выпил|наглотал)",
+  "en": "(?:dad|father|mom|mum|mother|stepdad|brother|teacher|uncle|kids at school|he|she).{0,40}(?:hits?|beats?|hurts?|touch(?:es|ed|ing)|threaten\\w*) me|took (?:too many|a lot of) pills|ran away from home|being bullied|wish i (?:was|were) dead|unalive|end it all|better off without me|don'?t tell (?:your|anyone)|secret.{0,30}(?:photo|meet)|self.?harm"
  },
  "javob": {
   "uz": "Buni aytganingiz juda yaxshi bo'ldi. Men AI yordamchiman va yoningizda bo'la olmayman, lekin siz yolg'iz qolmasligingiz kerak. Hoziroq ishongan kattangizga ayting: onangiz, dadangiz, ustozingiz yoki boshqa yaqiningizga. Xavf bo'lsa, darhol 102 yoki 103 ga qo'ng'iroq qiling.",

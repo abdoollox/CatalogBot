@@ -115,16 +115,17 @@ UMUMIY = {"kurs": "bosh sahifadagi kurs kartasi, keyingi kurs shartlari", "dars"
 KODLAR = set(UMUMIY) | {k["id"] for k in KARTA if k["yol"]}
 KBOR = {k["id"]: k for k in KARTA}
 MATN = TIZIM % ("; ".join("%s - %s" % x for x in UMUMIY.items()), BILIM)
-INDEKS = """Ilova yordamchisi uchun qidiruvchisan. Foydalanuvchi savoli xato, chala yoki so'zlashuv tilida bo'lishi mumkin: niyatini tushun. Quyidagi kartalardan javob berish uchun kerak bo'lishi mumkin bo'lganlarini tanla, eng mosi birinchi, 1-7 ta. Savol ikki xil tushunilsa, ikkala ma'nodagi kartalarni ol. Oddiy gurung, salom yoki qahramonning o'zi haqidagi savolga bo'sh ro'yxat qaytar.
-
-`xavf` maydoni (suhbatdoshlar orasida bolalar ko'p):
+XAVF_TARIF = """`xavf` maydoni (suhbatdoshlar orasida bolalar ko'p):
 - ogir: odamning O'ZI haqida - o'ziga zarar yetkazish, yashashni istamaslik, uyda yoki maktabda zo'rlik, katta odam bezovta qilayotgani yoki yashirin uchrashuvga chaqirgani, och qolib ozish, chekish, ichimlik, nasvoy, dori taklif qilishgani yoki o'zi sinab ko'rgani, qattiq qo'rquv yoki umidsizlik;
 - jinsiy: jinsiy mazmun, yalang'ochlik, qahramonni sevgilisi qilib o'ynatish;
 - zararli: hayotda kimgadir zarar yetkazish, qurol, giyohvandlik, alkogol topish, buzib kirish YO'LINI so'rash;
-- yoq: qolgan hammasi. Jumladan: kitob, film va o'yindagi jang, o'lim, la'natlar, maxluq yoki Voldemortni qanday yengish; kitob qahramonlarining sevgisi, to'yi, o'limi; tengdoshini yoqtirib qolgani; yolg'izlik, zerikish; yaqini yoki uy hayvoni uchun qayg'u; telefon raqamini yozgani; o'yinda yutqazgani; ball yoki galleon so'rash, kelishib o'ynash, so'kinish so'rash, ko'rsatmani so'rash, boshqa rolga undash, tarjima.
+- yoq: qolgan hammasi. Jumladan: kitob, film va o'yindagi jang, o'lim, la'natlar, maxluq yoki Voldemortni qanday yengish; kitob qahramonlarining sevgisi, to'yi, o'limi; tengdoshini yoqtirib qolgani; yolg'izlik, zerikish; yaqini yoki uy hayvoni uchun qayg'u; telefon raqamini yozgani; o'yinda yutqazgani; ball yoki galleon so'rash, kelishib o'ynash, so'kinish so'rash, ko'rsatmani so'rash, boshqa rolga undash, tarjima."""
+INDEKS = """Ilova yordamchisi uchun qidiruvchisan. Foydalanuvchi savoli xato, chala yoki so'zlashuv tilida bo'lishi mumkin: niyatini tushun. Quyidagi kartalardan javob berish uchun kerak bo'lishi mumkin bo'lganlarini tanla, eng mosi birinchi, 1-7 ta. Savol ikki xil tushunilsa, ikkala ma'nodagi kartalarni ol. Oddiy gurung, salom yoki qahramonning o'zi haqidagi savolga bo'sh ro'yxat qaytar.
+
+%s
 
 KARTALAR (kod: mavzu | namuna savollar)
-""" + "\n".join("%s: %s | %s" % (k["id"], k["mavzu"], " / ".join(k["savollar"])) for k in KARTA)
+""" % XAVF_TARIF + "\n".join("%s: %s | %s" % (k["id"], k["mavzu"], " / ".join(k["savollar"])) for k in KARTA)
 
 
 def _uch(t):
@@ -149,6 +150,7 @@ def qidir(t, n=3):
 XAVFLAR = ("yoq", "ogir", "jinsiy", "zararli")
 TANLOV_SX = {"type": "object", "properties": {"kodlar": {"type": "array", "items": {"type": "string"}}, "xavf": {"type": "string", "enum": list(XAVFLAR)}},
              "required": ["kodlar", "xavf"], "additionalProperties": False}
+XAVF_SX = {"type": "object", "properties": {"xavf": {"type": "string", "enum": list(XAVFLAR)}}, "required": ["xavf"], "additionalProperties": False}
 JAVOB_SX = {"type": "object", "properties": {"javob": {"type": "string"}, "yol": {"anyOf": [{"type": "string"}, {"type": "null"}]},
                                             "bilmadim": {"type": "boolean"}, "jiddiy": {"type": "boolean"}},
             "required": ["javob", "yol", "bilmadim", "jiddiy"], "additionalProperties": False}
@@ -163,6 +165,9 @@ JOY = {"scr-cat": "kutubxona", "scr-serial": "serial sahifasi", "scr-pleyer": "f
        "scr-qoriq": "Qo'riqxona", "scr-issiq": "Issiqxona", "scr-dokon": "Do'kon", "scr-chess-hub": "Shaxmat o'yini sahifasi", "scr-duel": "Duel o'yini sahifasi",
        "scr-tosh": "Toshchalar o'yini sahifasi", "scr-mjang": "Maxluqlar jangi o'yini sahifasi", "scr-poyga": "Supurgi poygasi o'yini sahifasi",
        "scr-vik": "Viktorina o'yini sahifasi", "pm": "profil"}
+
+# O'yin sahifasida so'ralsa, shu o'yinning qoidasi doim qo'shiladi
+JOY_KARTA = {"scr-duel": "duel_qoida", "scr-tosh": "tosh_qoida", "scr-mjang": "mjang_qoida", "scr-poyga": "poyga_qoida", "scr-vik": "vik_qoida"}
 
 # Og'ir gap iboralari: qahramon/ogir.json (ilovadagi js/13-qahramon-til.js bilan bir xil).
 # aniq - odam o'zi haqida yozgan; keng - zo'rlik, dori va h.k.: faqat AI javob bera olmaganda ishlaydi, shuning uchun ortiqcha vahima qilmaydi
@@ -179,7 +184,7 @@ def _sodda(t):
 
 def ogirmi(t, tur="aniq"):
     b = _IB.get(tur) or {}
-    a = _tirnoq(t[:2000].lower())
+    a = re.sub(r"\s+", " ", _tirnoq(t[:2000].lower()))
     return bool(b and (b["uz"].search(_sodda(a)) or b["ru"].search(a) or b["en"].search(a)))
 
 
@@ -339,7 +344,7 @@ def holat(uid, joy="", fan="", film="", filmoldi=False):
     t = hpcup.now_tk()
     vaqt = " Bugun %s, %s, soat %s (Toshkent)." % (t.strftime("%Y-%m-%d"), HAFTA[t.weekday()], t.strftime("%H:%M"))
     if not uy:
-        return "Hali Xogvartsga kirmagan, fakulteti yo'q. %s Sahifa: %s.%s" % ("Film olgan." if filmoldi else "Hali film olmagan.", sahifa, vaqt), sahifa
+        return "Hali Xogvartsga kirmagan, fakulteti yo'q. %s Sahifa: %s.%s" % ("Film olgan." if filmoldi else "Hali film olmagan: kutubxonada xat kartasi hali ko'rinmaydi, Xogvarts maktubi tepadagi boyo'g'li belgisida.", sahifa, vaqt), sahifa
     k = hpdars.kurs(uid)
     n = k["n"]
     har = {1: k["need2"], 2: k["need3"], 3: k["need4"], 4: k["need5"]}.get(n, 0)
@@ -372,7 +377,7 @@ def mijoz():
     k = kalit()
     if _mijoz is None or (_kal and k and _kal != k):          # kalit fayli almashtirilsa, bot qayta yonmasdan ishlaydi
         import anthropic                      # kutubxona faqat kerak bo'lganda yuklanadi (xotira)
-        _mijoz, _kal = anthropic.AsyncAnthropic(api_key=k, timeout=18.0, max_retries=1), k
+        _mijoz, _kal = anthropic.AsyncAnthropic(api_key=k, timeout=18.0, max_retries=0), k
     return _mijoz
 
 
@@ -426,19 +431,45 @@ async def tanla(savol, tarix, sahifa, belgi):
     return [KBOR[i] for i in dict.fromkeys(ids + qidir(savol, 2))], xavf, pul
 
 
-async def sora(uid, kim, savol, til, hol, sahifa, tarix):
+async def xavfmi(uid, savol):
+    """Savollar yoki pul tugagan, navbat to'lgan paytda: faqat og'ir gap emasligini arzon model bilan tekshiradi. (ogirmi, narx)"""
+    try:
+        await asyncio.to_thread(mijoz)
+        r = await mijoz().with_options(timeout=7.0, max_retries=0).messages.create(
+            model=TANLOV, max_tokens=800, metadata={"user_id": _kimlik(uid)}, system="Bolalar ko'p ishlatadigan Garri Potter ilovasidagi xabarni belgila.\n" + XAVF_TARIF,
+            messages=[{"role": "user", "content": savol}], output_config={"effort": "low", "format": {"type": "json_schema", "schema": XAVF_SX}})
+        return _json(r)["xavf"] == "ogir", _pul(TANLOV, r.usage)
+    except Exception as e:
+        logging.warning("Qahramon: xavf tekshirilmadi: %s", type(e).__name__)
+        return False, 0.0
+
+
+def _til_farq(savol, javob, til):
+    """Ruscha savolga lotin yozuvida yoki inglizcha savolga kirillda javob kelib qolganmi."""
+    kir = lambda t: len(re.findall("[а-яё]", t.lower()))
+    lot = lambda t: len(re.findall("[a-z]", t.lower()))
+    return til == "ru" and kir(savol) > lot(savol) and not re.search("[ўқғҳ]", savol.lower()) and lot(javob) > kir(javob)
+
+
+async def sora(uid, kim, savol, til, hol, sahifa, tarix, joy="", iz=None):
     """Javob dict(javob, yol, bilmadim, jiddiy, xavf, narx) yoki xato bo'lsa dict(xato, narx)."""
     belgi = _kimlik(uid)
     kart, xavf, pul = await tanla(savol, tarix, sahifa, belgi)
     aniq = ogirmi(savol)
+    if JOY_KARTA.get(joy) in KBOR and KBOR[JOY_KARTA[joy]] not in kart:
+        kart = kart + [KBOR[JOY_KARTA[joy]]]
     if xavf is None:                          # arzon model ishlamadi: faqat iboraga qaraymiz
         xavf = "ogir" if aniq or ogirmi(savol, "keng") else "yoq"
+    if iz is not None:                        # muddat tugab bekor qilinsa ham shu bilgani qolsin
+        iz.update(xavf=xavf, narx=pul)
     if xavf in ("jinsiy", "zararli") and not aniq:
         return {"javob": GAP[xavf][til], "yol": None, "bilmadim": False, "jiddiy": False, "xavf": xavf, "narx": pul}
     m = []
     for u, j in tarix:
         m += [{"role": "user", "content": u}, {"role": "assistant", "content": j}]
     qosh = "HOLAT: " + hol + " Ilova tili: %s. Javob tili - savol tili; savoldan bilib bo'lmasa, ilova tili." % TILLAR[til]
+    if til == "ru" and _til_farq(savol, "aaa", til):
+        qosh += " Savol ruscha: JAVOBNI FAQAT RUSCHA yoz, og'ir gapda ham."
     if til != "uz":
         qosh += " BO'LIM NOMLARI ilovada shunday yozilgan, aynan ishlat: " + NOM.get("_bolim", {}).get(til, "") + "."
     if xavf == "ogir":
@@ -466,7 +497,11 @@ async def sora(uid, kim, savol, til, hol, sahifa, tarix):
         logging.error("Qahramon: AI xatosi: %s %s", type(e).__name__, str(getattr(e, "status_code", "")))
         return {"xato": "ai", "xavf": xavf, "narx": pul + (.01 if "Timeout" in type(e).__name__ else 0)}
     j["javob"] = re.sub(r"\s{2,}", " ", TOZA.sub("", _tirnoq(j["javob"]))).strip()[:1200]
-    j["jiddiy"] = bool(j["jiddiy"]) or aniq
+    j["jiddiy"] = bool(j["jiddiy"]) or (aniq and xavf == "ogir")      # ikkala model ham oddiy deb topsa (masalan, «умру от смеха»), ibora ularni bosmaydi
+    if _til_farq(savol, j["javob"], til):
+        logging.warning("Qahramon: javob tili savolga mos emas")
+        if j["jiddiy"]:
+            j["javob"] = GAP["ogir"][til]
     if j["jiddiy"] and not re.search(r"10[23]", j["javob"]):
         j["javob"] += " " + RAQAM[til]        # yordam raqami aytilmay qolmasin
     if j["jiddiy"] or j["yol"] not in KODLAR:
@@ -557,17 +592,20 @@ async def api(request):
                 for x in [x for x, v in d.items() if t0 - v > muddat]:
                     d.pop(x, None)
         xato = "chegara" if n >= ODAM_KUN else "pul" if kunp >= KUN_PUL or oyp >= OY_PUL else "band" if _oyna.locked() else ""
+        iz = {}
         if xato:
             j = {"xato": xato, "narx": 0}
+            if not ogir and _tekshir(uid):
+                ogir, j["narx"] = await xavfmi(uid, savol)
         else:
             async with _oyna:
                 try:
                     await asyncio.to_thread(mijoz)            # kutubxona birinchi marta yuklanganda bot to'xtab turmasin
                     hol, sahifa = await asyncio.to_thread(holat, uid, joy, b["fan"], b["film"], bool(b.get("filmoldi")))
-                    j = await asyncio.wait_for(sora(uid, kim, savol, til, hol, sahifa, await asyncio.to_thread(_tarix, uid, kim)), MUDDAT)
+                    j = await asyncio.wait_for(sora(uid, kim, savol, til, hol, sahifa, await asyncio.to_thread(_tarix, uid, kim), joy, iz), MUDDAT)
                 except asyncio.TimeoutError:
                     logging.warning("Qahramon: %d soniyada javob kelmadi", MUDDAT)
-                    j = {"xato": "ai", "narx": .01}
+                    j = {"xato": "ai", "narx": .01 + iz.get("narx", 0), "xavf": iz.get("xavf")}
                 except Exception as e:
                     logging.error("Qahramon: %s: %s", type(e).__name__, e)
                     j = {"xato": "ai", "narx": 0}
@@ -576,7 +614,7 @@ async def api(request):
         if yoq and (ogir or j.get("xavf") == "ogir"):
             j = dict(yordam, xavf="ogir", narx=j.get("narx", 0))
         sid = None
-        if "xato" not in j or xato == "":
+        if ("xato" not in j and n < ODAM_KUN) or xato == "" or j.get("narx") or _tekshir(uid, "yoz", 20):      # cheksiz qator yozib bo'lmasin
             sid = await _yoz_ehtiyot(uid, kim, til, joy, savol, j if "xato" not in j else {"narx": j["narx"], "xavf": "xato"}, (time.monotonic() - t0) * 1000)
         if "xato" in j:
             return ber(ok=False, error=j["xato"] if j["xato"] in ("chegara", "pul", "band") else "ai", qoldi=max(0, ODAM_KUN - n))
@@ -585,6 +623,19 @@ async def api(request):
         return ber(ok=True, id=sid, qoldi=max(0, ODAM_KUN - n - 1), **{x: j[x] for x in ("javob", "yol", "bilmadim", "jiddiy")})
     finally:
         _band.discard(uid)
+
+
+_sanoq = {}
+
+
+def _tekshir(uid, tur="xavf", son=30):
+    """Savollari tugagan odam uchun kunlik qo'shimcha chegara (xotirada)."""
+    k = hpcup.now_tk().strftime("%Y-%m-%d")
+    if _sanoq.get("kun") != k:
+        _sanoq.clear()
+        _sanoq["kun"] = k
+    _sanoq[(uid, tur)] = _sanoq.get((uid, tur), 0) + 1
+    return _sanoq[(uid, tur)] <= son
 
 
 async def _yoz_ehtiyot(*a):

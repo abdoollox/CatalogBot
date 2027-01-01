@@ -931,10 +931,6 @@
 "ru": "Принять",
 "en": "Accept"
 },
-"Qahramonlar ovozi": {
-"ru": "Голоса героев",
-"en": "Character voices"
-},
 "Qalpoq qarorini eshitish": {
 "ru": "Услышать решение шляпы",
 "en": "Hear the Hat's decision"
@@ -1521,33 +1517,33 @@
 },
 "_karta": {
 "chat_kirish": {
-"Katta zal": {
-"ru": "Большой зал",
-"en": "Great Hall"
-},
 "Umumiy xona": {
 "ru": "Гостиная",
 "en": "Common room"
+},
+"Katta zal": {
+"ru": "Большой зал",
+"en": "Great Hall"
 }
 },
 "chat_kim_yozsin": {
-"Katta zal": {
-"ru": "Большой зал",
-"en": "Great Hall"
-},
 "Umumiy xona": {
 "ru": "Гостиная",
 "en": "Common room"
+},
+"Katta zal": {
+"ru": "Большой зал",
+"en": "Great Hall"
 }
 },
 "chat_bloklash": {
-"Katta zal": {
-"ru": "Большой зал",
-"en": "Great Hall"
-},
 "Umumiy xona": {
 "ru": "Гостиная",
 "en": "Common room"
+},
+"Katta zal": {
+"ru": "Большой зал",
+"en": "Great Hall"
 }
 },
 "chat_blokdan_chiqarish": {
@@ -1563,23 +1559,23 @@
 }
 },
 "chat_odam_topish": {
-"Katta zal": {
-"ru": "Большой зал",
-"en": "Great Hall"
-},
 "Umumiy xona": {
 "ru": "Гостиная",
 "en": "Common room"
+},
+"Katta zal": {
+"ru": "Большой зал",
+"en": "Great Hall"
 }
 },
 "chat_shaxsiy_boshlash": {
-"Katta zal": {
-"ru": "Большой зал",
-"en": "Great Hall"
-},
 "Umumiy xona": {
 "ru": "Гостиная",
 "en": "Common room"
+},
+"Katta zal": {
+"ru": "Большой зал",
+"en": "Great Hall"
 }
 },
 "chat_javob": {
@@ -1589,13 +1585,13 @@
 }
 },
 "chat_oqilmagan": {
-"Katta zal": {
-"ru": "Большой зал",
-"en": "Great Hall"
-},
 "Umumiy xona": {
 "ru": "Гостиная",
 "en": "Common room"
+},
+"Katta zal": {
+"ru": "Большой зал",
+"en": "Great Hall"
 }
 },
 "chat_bildirishnoma": {
@@ -1611,23 +1607,23 @@
 }
 },
 "chat_hammani_chaqirish": {
-"Qabul qilish": {
-"ru": "Принять вызов",
-"en": "Accept"
-},
 "Fakultet xonasiga": {
 "ru": "В гостиную факультета",
 "en": "To your common room"
+},
+"Qabul qilish": {
+"ru": "Принять вызов",
+"en": "Accept"
 }
 },
 "pochta_qanday_xatlar": {
-"Fakultetlar kubogi": {
-"ru": "Кубок факультетов",
-"en": "House Cup"
-},
 "Shaxsiy xabar": {
 "ru": "Личное сообщение",
 "en": "Private message"
+},
+"Fakultetlar kubogi": {
+"ru": "Кубок факультетов",
+"en": "House Cup"
 },
 "Xogvarts yo'li": {
 "ru": "Путь в Хогвартс",
@@ -1647,13 +1643,13 @@
 }
 },
 "kutubxona_kitob_oqish": {
-"Ochish": {
-"ru": "Открыть",
-"en": "Open"
-},
 "O'qish": {
 "ru": "Читать",
 "en": "Read"
+},
+"Ochish": {
+"ru": "Открыть",
+"en": "Open"
 }
 },
 "kutubxona_kitob_ochish": {
@@ -1725,13 +1721,13 @@
 }
 },
 "shax_raqib": {
-"Tasodifiy": {
-"ru": "Случайный",
-"en": "Random"
-},
 "Katta zalga": {
 "ru": "В Большой зал",
 "en": "Great Hall"
+},
+"Tasodifiy": {
+"ru": "Случайный",
+"en": "Random"
 },
 "Bekor qilish": {
 "ru": "Отменить",
@@ -1773,13 +1769,13 @@
 }
 },
 "chat_taklif_kartasi": {
-"Taklif muddati tugadi": {
-"ru": "Срок приглашения истёк",
-"en": "The invite has expired"
-},
 "Qabul qilish": {
 "ru": "Принять вызов",
 "en": "Accept"
+},
+"Taklif muddati tugadi": {
+"ru": "Срок приглашения истёк",
+"en": "The invite has expired"
 }
 },
 "chat_shikoyat": {
@@ -1789,13 +1785,13 @@
 }
 },
 "xonalar_goya_javob": {
-"Yangi": {
-"ru": "Новая",
-"en": "New"
-},
 "Bajarildi": {
 "ru": "Готово",
 "en": "Done"
+},
+"Yangi": {
+"ru": "Новая",
+"en": "New"
 }
 }
 }

@@ -635,7 +635,7 @@
    "Nega ilovada tovush chiqmayapti?",
    "Eshik va afsun ovozi xalaqit beryapti, nima qilay?"
   ],
-  "bilim": "Profil → «Sozlamalar» → «Tovushlar» («Eshik, afsun va yutuqlar tovushi»). Boshida yoqilgan bo'ladi, sozlama shu qurilmada saqlanadi. Tovush faqat biror voqea bo'lganda chiqadi: eshik, afsun, natija, yutuq. Oddiy tugmalarda va kutubxonada tovush yo'q. Ilovada film yoki musiqa qo'yilgan bo'lsa ham jim turadi. iPhone'da birinchi bosishdan keyin eshitiladi, telefon jim rejimida bo'lsa chiqmasligi mumkin. Qahramonlar gapi alohida tugma bilan o'chiriladi.",
+  "bilim": "Profil → «Sozlamalar» → «Tovushlar» («Eshik, afsun va yutuqlar tovushi»). Boshida yoqilgan bo'ladi, sozlama shu qurilmada saqlanadi. Tovush faqat biror voqea bo'lganda chiqadi: eshik, afsun, natija, yutuq. Oddiy tugmalarda va kutubxonada tovush yo'q. Ilovada film yoki musiqa qo'yilgan bo'lsa ham jim turadi. iPhone'da birinchi bosishdan keyin eshitiladi, telefon jim rejimida bo'lsa chiqmasligi mumkin. Qahramonlar va professorlar ovozi alohida qatorda o'chiriladi; u faqat ilova o'zbekcha bo'lganda bor: rus va ingliz tilida ovoz ham, bu qator ham yo'q.",
   "kurs": 0,
   "yol": [
    {
@@ -2932,7 +2932,7 @@
    "Uchish darsidan o'tolmayapman",
    "Snitch nima beradi?"
   ],
-  "bilim": "Supurgi o'zi uchadi, siz barmog'ingizni o'ngga-chapga surib halqalardan o'tkazasiz. Dars uchun halqalarning kamida 60 foizi kerak. Halqalar 10 tadan 21 tagacha ko'payadi va torayadi. 4-darsdan bladjerlar chiqadi: har zarba bitta yurakni va 8 ni oladi, uchta yurak ketsa dars o'tmaydi. 7-darsdan oltin Snitch uchadi, tutsangiz +8. Maslahat: halqa o'rtasidan o'tsangiz tezlik oshadi. Darsda tezlik bahoga qo'shilmaydi, shuning uchun qiynalsangiz, halqa chetrog'idan o'tish ham yetadi. Barmoqni maydon pastida tuting, uchuvchini to'smaydi.",
+  "bilim": "Supurgi o'zi uchadi, siz barmog'ingizni o'ngga-chapga surib halqalardan o'tkazasiz. Dars uchun halqalarning kamida 60 foizi kerak. Halqalar 10 tadan 21 tagacha ko'payadi va torayadi. 4-darsdan bladjerlar chiqadi: har zarba bitta yurakni oladi va bahodan 8 foiz ayiradi, uchta yurak ketsa dars o'tmaydi. 7-darsdan oltin Snitch uchadi, tutsangiz bahoga 8 foiz qo'shiladi. Maslahat: halqa o'rtasidan o'tsangiz tezlik oshadi. Darsda tezlik bahoga qo'shilmaydi, shuning uchun qiynalsangiz, halqa chetrog'idan o'tish ham yetadi. Barmoqni maydon pastida tuting, uchuvchini to'smaydi.",
   "kurs": 1,
   "yol": [
    {
@@ -4885,7 +4885,7 @@
    "Uchish rekordida necha jon bor?",
    "Rekord rejimi darsdan nimasi bilan farq qiladi?"
   ],
-  "bilim": "Rekordda jon yo'q, birinchi xato o'yinni tugatadi. Tarix: tasodifiy savollar. Afsunlar: chiziq xira, chetga chiqish yoki 60 foizdan past aniqlik tugatadi. Damlamalar: retsept o'zi yopiladi, 10 masalliqdan tanlaysiz, natija solingan masalliqlar soni. Himoya: vaqt 5 soniyadan qisqaradi, 15 xavfdan keyin oltita afsun chiqadi. Uchish: halqani o'tkazish yoki bladjerga urilish tugatadi. Maxluqlar: 3 juftlikdan 8 juftlikkacha, kartalar qisqa ko'rsatiladi. Astronomiya va Transfiguratsiya: 15-savoldan keyin oltita variant. O'simlikshunoslik: bitta xato asbob yoki so'ligan o'simlik yetadi.",
+  "bilim": "Rekordda jon yo'q, birinchi xato o'yinni tugatadi. Tarix: tasodifiy savollar. Afsunlar: chiziq xira, chetga chiqish, 60 foizdan past aniqlik yoki sham o'chib qolishi (vaqt tugashi) tugatadi. Damlamalar: retsept o'zi yopiladi, 10 masalliqdan tanlaysiz, natija solingan masalliqlar soni. Himoya: vaqt 5 soniyadan qisqaradi, 15 xavfdan keyin oltita afsun chiqadi. Uchish: halqani o'tkazish yoki bladjerga urilish tugatadi. Maxluqlar: 3 juftlikdan 8 juftlikkacha, kartalar qisqa ko'rsatiladi. Astronomiya va Transfiguratsiya: 15-savoldan keyin oltita variant; xato javob ham, vaqt tugashi ham tugatadi, vaqt esa savol sayin qisqaradi. O'simlikshunoslik: bitta xato asbob yoki so'ligan o'simlik yetadi.",
   "kurs": 3,
   "yol": [
    {
