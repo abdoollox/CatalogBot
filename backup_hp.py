@@ -92,6 +92,18 @@ def db_copy(target):
     return "%d odam, %d ball yozuvi" % (users, points)
 
 
+def suhbatsiz(yol):
+    """AI qahramonlar bilan suhbat matni zaxiraga kirmaydi: ilova «30 kun saqlanadi» deb va'da bergan, guruhdagi zaxira esa o'chmaydi. Faqat NUSXADA o'chiriladi."""
+    conn = sqlite3.connect(yol)
+    try:
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE name='qahramon_suhbat'").fetchone():
+            conn.execute("UPDATE qahramon_suhbat SET savol='', javob='', user_id=0")
+            conn.commit()
+            conn.execute("VACUUM")            # o'chirilgan matn fayl ichida ham qolmasin
+    finally:
+        conn.close()
+
+
 def make_backup():
     if not os.path.exists(DB):
         logging.error("Baza topilmadi: %s", DB)
@@ -103,6 +115,7 @@ def make_backup():
     with tempfile.TemporaryDirectory() as tmp:
         db_tmp = os.path.join(tmp, "hp.db")
         summary = db_copy(db_tmp)
+        suhbatsiz(db_tmp)
         tmp_zip = target + ".tmp"
         with zipfile.ZipFile(tmp_zip, "w", zipfile.ZIP_DEFLATED) as z:
             z.write(db_tmp, "hp.db")

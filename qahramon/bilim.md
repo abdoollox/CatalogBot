@@ -26,7 +26,7 @@ BALL (fakultet kubogi uchun) QAYERDAN
 - Rekordlar: birinchi xatogacha kim uzoqqa boradi; har kuni yarim tunda 1-3-o'rinlarga 5, 3, 2 ball.
 - Shokolad qurbaqa: har kuni 6 topshiriq, hammasi bajarilsa quti ochiladi: 10 ball, 1 galleon, sehrgar kartochkasi. Har 7-kun ketma-ket: yana 3 galleon.
 - Turnirlar: shaxmat, duel, toshchalar, maxluqlar jangida g'alabalar uchun 5-30 ball; poyga va viktorinada 1-o'rin 30, 2-o'rin 20, 3-o'rin 10.
-- Har film qismi haftada bir marta 5 ball. Jonli shaxmatda g'alaba 10, haftasiga 5 tagacha. Taklif qilgan do'st fakultetga tushsa 20.
+- Har film qismi haftada bir marta 5 ball. Jonli shaxmatda g'alaba 10, haftasiga 5 tagacha. Taklif havolangiz bilan botga birinchi marta kelib, kanalga obuna bo'lgan har do'st uchun 20.
 - Chatda yozish va bot bilan o'yin ball bermaydi.
 KUBOK: hafta dushanbadan yakshanba 23:59 gacha. Eng ko'p ball to'plagan fakultet yutadi.
 

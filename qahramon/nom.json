@@ -84,7 +84,7 @@
 "en": "Finish the previous lesson first"
 },
 "Bajarildi": {
-"ru": "Готово",
+"ru": "Сделано",
 "en": "Done"
 },
 "Ball yig'ish": {
@@ -289,7 +289,7 @@
 },
 "Darslar": {
 "ru": "Уроки",
-"en": "Lessons"
+"en": "Classes"
 },
 "Darsni «A'lo": {
 "ru": "Урок на «Отлично",
@@ -356,8 +356,8 @@
 "en": "Invite a friend"
 },
 "Dublyaj": {
-"ru": "дубляжа",
-"en": "dubs"
+"ru": "Дубляж",
+"en": "Dubbing"
 },
 "Duelda g'alaba qozoning": {
 "ru": "Победите в дуэли",
@@ -412,8 +412,8 @@
 "en": "House Cup"
 },
 "Fantastik maxluqlar": {
-"ru": "Фантастические твари",
-"en": "Fantastic Beasts"
+"ru": "Фантастические твари 1",
+"en": "Fantastic Beasts 1"
 },
 "Faqat fakultetdoshlarim": {
 "ru": "Только мой факультет",
@@ -536,8 +536,8 @@
 "en": "Reopen the app"
 },
 "Imtihon": {
-"ru": "Экзамены",
-"en": "Exams"
+"ru": "Экзамен",
+"en": "Exam"
 },
 "Internet uzildi. Yana bir marta bosing": {
 "ru": "Связь прервалась. Нажмите ещё раз",
@@ -820,8 +820,8 @@
 "en": "Read"
 },
 "O'qish": {
-"ru": "Читать",
-"en": "Read"
+"ru": "Учёба",
+"en": "Study"
 },
 "O'qish sozlamalari": {
 "ru": "Настройки чтения",
@@ -852,8 +852,8 @@
 "en": "Games and contests"
 },
 "O'zbekcha": {
-"ru": "Русский",
-"en": "English"
+"ru": "O'zbekcha",
+"en": "O'zbekcha"
 },
 "Ochilmadi": {
 "ru": "Не открылось",
@@ -964,7 +964,7 @@
 "en": "Watch again"
 },
 "Qayta urinish": {
-"ru": "Повторить",
+"ru": "Ещё раз",
 "en": "Try again"
 },
 "Qaytish": {
@@ -1192,7 +1192,7 @@
 "en": "Board style"
 },
 "Tayoqcha": {
-"ru": "Палочка",
+"ru": "Волшебная палочка",
 "en": "Wand"
 },
 "Tayoqcha egasi": {
@@ -1220,8 +1220,8 @@
 "en": "Done"
 },
 "Tayyorman": {
-"ru": "Я готов",
-"en": "I'm ready"
+"ru": "Готов",
+"en": "Ready"
 },
 "Telegram chatiga yuborish": {
 "ru": "Отправить в чат Telegram",
@@ -1236,8 +1236,8 @@
 "en": "Coming soon"
 },
 "Til": {
-"ru": "языка",
-"en": "languages"
+"ru": "Язык",
+"en": "Language"
 },
 "Tilni o'zgartirish": {
 "ru": "Смена языка",
@@ -1305,7 +1305,7 @@
 },
 "Umumiy xona": {
 "ru": "Гостиная",
-"en": "Common room"
+"en": "Common Room"
 },
 "Xabar yozish": {
 "ru": "Написать",
@@ -1436,8 +1436,8 @@
 "en": "Download"
 },
 "Yuklanmoqda": {
-"ru": "Загрузка...",
-"en": "Loading..."
+"ru": "Загрузка",
+"en": "Loading"
 },
 "ZO'R TV": {
 "ru": "ZO'R TV",
@@ -1480,8 +1480,8 @@
 "en": "complaint"
 },
 "siz": {
-"ru": "Вы",
-"en": "You"
+"ru": "вы",
+"en": "you"
 },
 "tahrirlandi": {
 "ru": "изменено",
@@ -1516,7 +1516,287 @@
 "en": "Lesson …"
 },
 "_bolim": {
-"ru": "Xogvarts = Хогвартс; Darslar = Уроки; Bellashuv = Состязания; Rekordlar = Рекорды; Qo'riqxona = Питомник; Issiqxona = Теплица; Umumiy xona = Гостиная; Katta zal = Большой зал; Direktor xonasi = Кабинет директора; Do'kon = Лавка; Duel = Дуэль; Shaxmat = Шахматы; Viktorina = Викторина; Toshchalar = Плюй-камни; Maxluqlar jangi = Битва существ; Poyga = Гонка; Shokolad qurbaqa = Шоколадная лягушка; Xogvarts kubogi = Кубок Хогвартса; Supurgi poygasi = Гонка на мётлах; Jadval = Расписание; Do'stlar = Друзья; Nishonlar = Значки; Kolleksiyam = Моя коллекция; Qobiliyatlarim = Мои способности; Patronus = Патронус; Profil = Профиль; Kutubxona = Библиотека; Sozlamalar = Настройки; Afsunlar = Заклинания",
-"en": "Xogvarts = Hogwarts; Darslar = Lessons; Bellashuv = Contests; Rekordlar = Records; Qo'riqxona = Menagerie; Issiqxona = Greenhouse; Umumiy xona = Common room; Katta zal = The Great Hall; Direktor xonasi = Headmaster's office; Do'kon = Shop; Duel = Duel; Shaxmat = Chess; Viktorina = Quiz; Toshchalar = Gobstones; Maxluqlar jangi = Creature Battle; Poyga = Race; Shokolad qurbaqa = Chocolate Frog; Xogvarts kubogi = The Hogwarts Cup; Supurgi poygasi = Broom race; Jadval = Schedule; Do'stlar = Friends; Nishonlar = Badges; Kolleksiyam = My collection; Qobiliyatlarim = My abilities; Patronus = Patronus; Profil = Profile; Kutubxona = Library; Sozlamalar = Settings; Afsunlar = Charms"
+"ru": "Xogvarts = Хогвартс; Darslar = Уроки; Bellashuv = Состязания; Rekordlar = Рекорды; Qo'riqxona = Питомник; Issiqxona = Теплица; Umumiy xona = Гостиная; Katta zal = Большой зал; Direktor xonasi = Кабинет директора; Do'kon = Лавка; Duel = Дуэль; Shaxmat = Шахматы; Viktorina = Викторина; Toshchalar = Плюй-камни; Maxluqlar jangi = Битва существ; Poyga = Гонка; Shokolad qurbaqa = Шоколадная лягушка; Xogvarts kubogi = Кубок школы; Supurgi poygasi = Гонка на мётлах; Jadval = Расписание; Do'stlar = Друзья; Nishonlar = Значки; Kolleksiyam = Моя коллекция; Qobiliyatlarim = Мои способности; Patronus = Патронус; Profil = Профиль; Kutubxona = Библиотека; Sozlamalar = Настройки; Afsunlar = Заклинания",
+"en": "Xogvarts = Hogwarts; Darslar = Lessons; Bellashuv = Contests; Rekordlar = Records; Qo'riqxona = Menagerie; Issiqxona = Greenhouse; Umumiy xona = Common Room; Katta zal = The Great Hall; Direktor xonasi = Headmaster's office; Do'kon = Shop; Duel = Duel; Shaxmat = Chess; Viktorina = Quiz; Toshchalar = Gobstones; Maxluqlar jangi = Creature Battle; Poyga = Race; Shokolad qurbaqa = Chocolate Frog; Xogvarts kubogi = House Cup; Supurgi poygasi = Broom race; Jadval = Schedule; Do'stlar = Friends; Nishonlar = Badges; Kolleksiyam = My collection; Qobiliyatlarim = My abilities; Patronus = Patronus; Profil = Profile; Kutubxona = Library; Sozlamalar = Settings; Afsunlar = Charms"
+},
+"_karta": {
+"chat_kirish": {
+"Katta zal": {
+"ru": "Большой зал",
+"en": "Great Hall"
+},
+"Umumiy xona": {
+"ru": "Гостиная",
+"en": "Common room"
+}
+},
+"chat_kim_yozsin": {
+"Katta zal": {
+"ru": "Большой зал",
+"en": "Great Hall"
+},
+"Umumiy xona": {
+"ru": "Гостиная",
+"en": "Common room"
+}
+},
+"chat_bloklash": {
+"Katta zal": {
+"ru": "Большой зал",
+"en": "Great Hall"
+},
+"Umumiy xona": {
+"ru": "Гостиная",
+"en": "Common room"
+}
+},
+"chat_blokdan_chiqarish": {
+"Umumiy xona": {
+"ru": "Гостиная",
+"en": "Common room"
+}
+},
+"chat_yozib_bolmayapti": {
+"Katta zal": {
+"ru": "Большой зал",
+"en": "Great Hall"
+}
+},
+"chat_odam_topish": {
+"Katta zal": {
+"ru": "Большой зал",
+"en": "Great Hall"
+},
+"Umumiy xona": {
+"ru": "Гостиная",
+"en": "Common room"
+}
+},
+"chat_shaxsiy_boshlash": {
+"Katta zal": {
+"ru": "Большой зал",
+"en": "Great Hall"
+},
+"Umumiy xona": {
+"ru": "Гостиная",
+"en": "Common room"
+}
+},
+"chat_javob": {
+"Javob berish": {
+"ru": "Ответить",
+"en": "Reply"
+}
+},
+"chat_oqilmagan": {
+"Katta zal": {
+"ru": "Большой зал",
+"en": "Great Hall"
+},
+"Umumiy xona": {
+"ru": "Гостиная",
+"en": "Common room"
+}
+},
+"chat_bildirishnoma": {
+"Katta zal": {
+"ru": "Большой зал",
+"en": "Great Hall"
+}
+},
+"chat_oyinga_chaqirish": {
+"Qabul qilish": {
+"ru": "Принять вызов",
+"en": "Accept"
+}
+},
+"chat_hammani_chaqirish": {
+"Qabul qilish": {
+"ru": "Принять вызов",
+"en": "Accept"
+},
+"Fakultet xonasiga": {
+"ru": "В гостиную факультета",
+"en": "To your common room"
+}
+},
+"pochta_qanday_xatlar": {
+"Fakultetlar kubogi": {
+"ru": "Кубок факультетов",
+"en": "House Cup"
+},
+"Shaxsiy xabar": {
+"ru": "Личное сообщение",
+"en": "Private message"
+},
+"Xogvarts yo'li": {
+"ru": "Путь в Хогвартс",
+"en": "Road to Hogwarts"
+}
+},
+"nishon_kubok": {
+"Hafta sardori": {
+"ru": "Старшина недели",
+"en": "Prefect of the Week"
+}
+},
+"kutubxona_band": {
+"Qayta urinish": {
+"ru": "Попробовать снова",
+"en": "Try again"
+}
+},
+"kutubxona_kitob_oqish": {
+"Ochish": {
+"ru": "Открыть",
+"en": "Open"
+},
+"O'qish": {
+"ru": "Читать",
+"en": "Read"
+}
+},
+"kutubxona_kitob_ochish": {
+"Ochish": {
+"ru": "Открыть",
+"en": "Open"
+}
+},
+"kutubxona_kitob_yuklash": {
+"O'qish": {
+"ru": "Читать",
+"en": "Read"
+}
+},
+"kutubxona_kitob_fon": {
+"Ko'rinish": {
+"ru": "Вид",
+"en": "View"
+}
+},
+"kutubxona_kitob_korinish": {
+"Ko'rinish": {
+"ru": "Вид",
+"en": "View"
+}
+},
+"kutubxona_kitob_ochilmadi": {
+"O'qish": {
+"ru": "Читать",
+"en": "Read"
+},
+"Qayta urinish": {
+"ru": "Повторить",
+"en": "Try again"
+}
+},
+"xog_saralash": {
+"Tayyorman": {
+"ru": "Я готов",
+"en": "I'm ready"
+}
+},
+"oyin_yozilish": {
+"Chiqish": {
+"ru": "Выйти",
+"en": "Leave"
+}
+},
+"oyin_dost_chaqirish": {
+"Fakultet xonasiga": {
+"ru": "В гостиную факультета",
+"en": "To your common room"
+},
+"Bekor qilish": {
+"ru": "ОТМЕНИТЬ",
+"en": "UNDO"
+}
+},
+"oyin_taklif_qabul": {
+"Taklif muddati tugadi": {
+"ru": "Срок приглашения истёк",
+"en": "The invite has expired"
+}
+},
+"poyga_tez_uchish": {
+"Mashq qilish": {
+"ru": "Тренировка",
+"en": "Practice"
+}
+},
+"shax_raqib": {
+"Tasodifiy": {
+"ru": "Случайный",
+"en": "Random"
+},
+"Katta zalga": {
+"ru": "В Большой зал",
+"en": "Great Hall"
+},
+"Bekor qilish": {
+"ru": "Отменить",
+"en": "Cancel"
+}
+},
+"shax_dost_kod": {
+"Ulanish": {
+"ru": "Подключиться",
+"en": "Join"
+}
+},
+"shax_oyin_boshqaruv": {
+"Bekor qilish": {
+"ru": "Отменить",
+"en": "Cancel"
+},
+"Chiqish": {
+"ru": "Выйти",
+"en": "Leave"
+}
+},
+"shax_bot": {
+"Bot bilan": {
+"ru": "С ботом",
+"en": "With a bot"
+}
+},
+"xonalar_qurbaqa_ortacha": {
+"O'qish": {
+"ru": "Читать",
+"en": "Read"
+}
+},
+"xonalar_sugorish": {
+"O'smir": {
+"ru": "Подросток",
+"en": "Young"
+}
+},
+"chat_taklif_kartasi": {
+"Taklif muddati tugadi": {
+"ru": "Срок приглашения истёк",
+"en": "The invite has expired"
+},
+"Qabul qilish": {
+"ru": "Принять вызов",
+"en": "Accept"
+}
+},
+"chat_shikoyat": {
+"Katta zal": {
+"ru": "Большой зал",
+"en": "Great Hall"
+}
+},
+"xonalar_goya_javob": {
+"Yangi": {
+"ru": "Новая",
+"en": "New"
+},
+"Bajarildi": {
+"ru": "Готово",
+"en": "Done"
+}
+}
 }
 }

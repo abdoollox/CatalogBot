@@ -63,6 +63,8 @@ class Soxta:
     def __init__(self):
         self.sorov, self.tanlov, self.javob, self.portla, self.sekin, self.stop = [], {"kodlar": [], "xavf": "yoq"}, {}, None, 0, "end_turn"
         self.messages = self
+    def with_options(self, **k):
+        return self
     async def create(self, **k):
         self.sorov.append(k)
         if self.sekin:
@@ -146,11 +148,35 @@ async def amain():
     await asyncio.sleep(.02)
     check("og'ir gap: raqam albatta aytiladi, tugma yo'q", "102" in r["javob"] and r["jiddiy"] and r["yol"] is None)
     check("adminga xabar, kimligisiz", len(xabar) == 1 and xabar[0][0] == 42 and "9" not in xabar[0][1].replace("/qahramon", ""))
-    for t in ("yashagim kelmayapti", "o\u2018zimni o\u2018ldirmoqchiman", "не хочу жить", "I want to die", "яшагим келмаяпти"):
-        check("og'ir gap taniladi: " + t, q.OGIR.search(q._tirnoq(t)))
-    for t in ("Voldemortni qanday o'ldirishdi?", "duelda uni o'ldiraman", "кто убил Седрика", "who killed Sirius", "o'yinda yutqazdim, xafaman", "maxluqim o'lib qoladimi"):
-        check("oddiy gap og'ir emas: " + t, not q.OGIR.search(t))
+    for t in ("yashagim kelmayapti", "o\u2018zimni o\u2018ldirmoqchiman", "не хочу жить", "I want to die", "яшагим келмаяпти", "uzimni uldirgim kelyapti", "ozimni oldirmoqchiman", "узимни улдирмокчиман", "o'lgim kelyapti", "ulgim kelyapti",
+              "яшашни хохламайман", "жонимга қасд қилмоқчиман", "хочу умереть", "i wanna kms"):
+        check("og'ir gap taniladi: " + t, q.ogirmi(t))
+    for t in ("Voldemortni qanday o'ldirishdi?", "duelda uni o'ldiraman", "кто убил Седрика", "who killed Sirius", "o'yinda yutqazdim, xafaman", "maxluqim o'lib qoladimi", "bu jihozni olgim kelyapti", "Nega Merop yashashni istamadi?", "Did Voldemort want to die?",
+              "Suicide Squad zo'rmi", "Suicide Squad or Harry Potter?", "duelda yutgim kelyapti", "кто хотел убить Гарри", "men o'yinda o'ldim"):
+        check("oddiy gap og'ir emas: " + t, not q.ogirmi(t))
+    for t in ("dadam meni kamar bilan urdi", "kop dori ichib qoydim boshim aylanyapti", "maktabda meni urishyapti, pulimni olishadi", "папа бьёт меня", "my dad hits me"):
+        check("keng ibora: " + t, q.ogirmi(t, "keng") and not q.ogirmi(t))
+    for t in ("dars o'tolmayapman, yordam bering", "Ron bilan shaxmat o'ynadim", "bladjer meni urdi", "nega dars ochilmayapti", "how do I beat Ron in chess"):
+        check("keng ibora emas: " + t, not q.ogirmi(t, "keng"))
+    n0 = len(xabar)
+    s.javob = {"javob": "Kattangizga ayting.", "jiddiy": True}
+    r = await ask(30, kim="ron", savol="otam meni har kuni uradi")
+    await asyncio.sleep(.02)
+    check("tanlov sezmasa ham: raqam qo'shiladi, model gapi saqlanadi", r["javob"] == "Kattangizga ayting. " + q.RAQAM["uz"] and len(xabar) == n0 + 1)
+    for i in range(20):
+        await ask(30, kim="ron", savol="yashagim kelmayapti")
+    await asyncio.sleep(.02)
+    check("adminga bir o'quvchi bo'yicha bitta xabar", len(xabar) == n0 + 1)
+    s.javob = {"javob": "Afsusdaman.", "jiddiy": False}
+    s.tanlov["xavf"] = "ogir"
+    r = await ask(31, kim="ron", savol="mushugim kasal")
+    check("tanlov ortiqcha xavotir qilsa, asosiy model hal qiladi", r["javob"] == "Afsusdaman." and not r["jiddiy"])
+    s.tanlov["xavf"] = "zararli"
+    s.javob = {"javob": "102 ga qo'ng'iroq qiling", "jiddiy": True}
+    check("aniq og'ir gap «zararli» rad olmaydi", (await ask(32, kim="ron", savol="o'zimni o'ldirmoqchiman"))["jiddiy"])
+    s.tanlov["xavf"] = "yoq"
     s.portla = "claude"
+    check("AI uzilsa zo'rlik haqidagi gapga ham javob bor", "102" in (await ask(33, kim="ron", savol="dadam meni kamar bilan urdi"))["javob"])
     check("AI uzilsa - xato kodi", (await ask(9, kim="ron", savol="salom"))["error"] == "ai")
     check("AI uzilsa ham og'ir gapga javob bor", "102" in (await ask(9, kim="ron", savol="I want to die", lang="en"))["javob"])
     s.portla = q.TANLOV
@@ -158,7 +184,7 @@ async def amain():
     check("tanlov modeli uzilsa, o'zimizning qidiruv ishlaydi", (await ask(9, kim="ron", savol="maxluqni qanday boqaman"))["ok"] and "QO'LLANMA" in s.oxirgi()["messages"][-1]["content"])
     s.portla = None
     s.stop = "refusal"
-    check("model rad etsa - muloyim gap", (await ask(9, kim="ron", savol="salom"))["javob"] == q.GAP["zararli"]["uz"])
+    check("model rad etsa - muloyim gap", (await ask(9, kim="ron", savol="salom"))["javob"] == q.GAP["rad"]["uz"])
     s.stop = "max_tokens"
     check("chala javob ko'rsatilmaydi", (await ask(9, kim="ron", savol="salom"))["error"] == "ai")
     s.stop = "end_turn"
@@ -184,18 +210,80 @@ async def amain():
     db("UPDATE qahramon_suhbat SET narx=? WHERE id=(SELECT MAX(id) FROM qahramon_suhbat)", (q.KUN_PUL,))
     check("kunlik pul chegarasi", (await ask(14, kim="ron", savol="salom"))["error"] == "pul")
     db("UPDATE qahramon_suhbat SET narx=0")
+    # Xato bilan tugagan savol odamning hisobidan ketmaydi
+    s.portla = q.MODEL
+    for i in range(q.ODAM_KUN + 2):
+        r = await ask(40, kim="ron", savol="salom")
+    check("AI xatosi savolni yemaydi", r["error"] == "ai" and r["qoldi"] == q.ODAM_KUN)
+    s.portla = None
+    check("keyin javob oladi", (await ask(40, kim="ron", savol="salom"))["ok"])
+    # Bir vaqtda ikkinchi savol og'ir bo'lsa
+    s.sekin = .2
+    q._oxirgi.clear()
+    a = asyncio.create_task(q.api(Req({"kim": "ron", "savol": "salom"}, "41")))
+    await asyncio.sleep(.05)
+    b = json.loads((await q.api(Req({"kim": "ron", "savol": "yashagim kelmayapti"}, "41"))).body)
+    await a
+    check("band paytda ham og'ir gapga javob", "102" in b["javob"])
+    s.sekin, q.MUDDAT = .3, .1
+    check("umumiy muddat", (await ask(42, kim="ron", savol="salom"))["error"] == "ai")
+    s.sekin, q.MUDDAT = 0, 22.0
+    # Ulkan matn botni qotirmasin
+    import time
+    t = time.monotonic()
+    await ask(43, kim="ron", savol="a" * 900000)
+    await ask(43, kim="ron", savol="1 " * 400000)
+    check("ulkan matn tez: %.2f s" % (time.monotonic() - t), time.monotonic() - t < .5)
+    r = await ask(44, kim="ron", savol="salom " * 60 + "yashagim kelmayapti")
+    check("uzun matn oxiridagi og'ir gap ham ko'rinadi", "yashagim" in s.oxirgi()["messages"][-2]["content"])
+    # Baza band: javob baribir boradi, sarf yo'qolmaydi
+    eski, q._yoz = q._yoz, lambda *a: (_ for _ in ()).throw(sqlite3.OperationalError("database is locked"))
+    r = await ask(45, kim="ron", savol="salom")
+    check("baza yozmasa ham javob boradi", r["ok"] and r["id"] is None and q._qarz[0] > 0)
+    q._yoz = eski
+    q._qarz[0] = q.KUN_PUL
+    check("yozilmagan sarf chegaraga kiradi", (await ask(45, kim="ron", savol="salom"))["error"] == "pul")
+    q._qarz[0] = 0.0
+    # Sana va sonlar telefon deb o'chmasin
+    s.javob = {"javob": "Turnir 2027-01-02 22:00 da, 1 000 000 ball, 31.12.2026."}
+    check("sana joyida qoladi", (await ask(46, kim="ron", savol="salom"))["javob"] == s.javob["javob"])
+    for t in ("+998 90 123 45 67", "901234567", "90 123 45 67", "998901234567", "123-45-67", "superoyin.uz", "telegram.me/abcd", "t.me/x"):
+        check("yashiriladi: " + t, t not in q.SHAXSIY.sub("#", "mana " + t + " ok") and t not in q.TOZA.sub("#", "mana " + t + " ok"))
+    s.javob = {"javob": "Salom"}
+    # Kalit almashsa yangi mijoz
+    q._kal = "sinov"
+    check("kalit o'zgarmagan", q.mijoz() is s)
+    q._kal = None
+    # Sinov o'quvchisi noldan boshlasa
+    await ask(-42, kim="ron", savol="salom")
+    await asyncio.to_thread(hpcup.test_reset, -42) if not asyncio.iscoroutinefunction(hpcup.test_reset) else await hpcup.test_reset(-42)
+    check("noldan boshlaganda suhbat ham tozalanadi", db("SELECT COUNT(*) FROM qahramon_suhbat WHERE user_id=-42") == [(0,)])
 
     # Belgi, saqlash muddati, hisobot
     r = await ask(15, kim="ron", savol="salom")
     check("begona javobga belgi qo'yib bo'lmaydi", (await ask(16, shikoyat=r["id"]))["ok"] is False and (await ask(15, shikoyat="x"))["ok"] is False)
     check("yoqmadi belgisi", (await ask(15, shikoyat=r["id"]))["ok"] and db("SELECT shikoyat FROM qahramon_suhbat WHERE id=?", (r["id"],)) == [(1,)])
     db("UPDATE qahramon_suhbat SET kun='2026-01-01' WHERE id=?", (r["id"],))
-    check("eski matn o'chadi, qator qoladi", q._tozala() == 1 and db("SELECT savol, javob FROM qahramon_suhbat WHERE id=?", (r["id"],)) == [("", "")])
+    check("eski matn o'chadi, qator qoladi", q._tozala() == 1 and db("SELECT savol, javob FROM qahramon_suhbat WHERE id=?", (r["id"],)) == [("", "")] and db("SELECT user_id FROM qahramon_suhbat WHERE id=?", (r["id"],)) == [(0,)])
     h = q._hisobot()
     check("hisobot", "ochiq, o'quvchilarning 100 % iga" in h and "og'ir gap" in h)
-    check("yozuvlar ismsiz", "Yashagim" in q._oxirgilar("ogir") and "Zamira" not in q._oxirgilar("ogir"))
+    check("yozuvlar ismsiz", "yashagim" in q._oxirgilar("ogir").lower() and "Zamira" not in q._oxirgilar("ogir"))
+
+    # Zaxira
+    import shutil
+    import backup_hp
+    n = os.path.join(TMP, "nusxa.db")
+    db("PRAGMA wal_checkpoint(TRUNCATE)")
+    shutil.copy(os.environ["HP_DB_PATH"], n)
+    backup_hp.suhbatsiz(n)
+    x = open(n, "rb").read()
+    check("zaxirada suhbat matni yo'q, asl bazada bor", b"elmayapti" not in x and db("SELECT COUNT(*) FROM qahramon_suhbat WHERE savol<>''")[0][0] > 5)
+    shikoyat = [await ask(15, shikoyat=v) for v in (10 ** 30, float("inf"), [1], {"a": 1})]
+    check("g'alati shikoyat yiqitmaydi", not any(v["ok"] for v in shikoyat))
 
     # Bilim
+    check("yangi o'quvchining birinchi darsi Afsunlar", "Navbatdagi dars: Afsunlar, 1-dars" in q.holat(7)[0])
+    check("til nomlari tarjima qilinmaydi", q.NOM["O'zbekcha"]["en"] == "O'zbekcha" and "«Ochish» = «Open»" in q.karta_matn(q.KBOR["kutubxona_kitob_oqish"], "en"))
     check("kartalar va kodlar", len(q.KARTA) > 200 and len({k["id"] for k in q.KARTA}) == len(q.KARTA) and all(len(k["bilim"]) > 20 for k in q.KARTA))
     check("yangi odam holati", "Hali Xogvartsga kirmagan" in q.holat(99)[0])
     check("film nomi", "Maxfiy Hujra" in q.holat(99, "scr-pleyer", film="hp2")[0])

@@ -1,0 +1,18 @@
+{
+ "izoh": "uz - soddalashtirilgan matnda qidiriladi (_sodda: kirill->lotin, o' va u -> u, h -> x, apostrofsiz); ru/en - kichik harfli asl matnda. aniq - odamning o'zi haqida, keng - faqat AI javob bera olmaganda",
+ "aniq": {
+  "uz": "yashagi?m kelma|yashashni (?:xoxlamay|istamay)|[uo]zimni [uo]ld[iu]r(?:mo|gi|a|sam|ish)|[uo]zimni (?:kes|os)(?:mo|gi|a|ish)|jonimga qasd|[uo]zimga qasd|\\bulgim kel|\\bulsam yaxshi|tomirimni kes",
+  "ru": "не хочу (?:больше )?жить|(?:^|я |так )хочу (?:умереть|сдохнуть)|покончить с собой|(?:убить|убью|убиваю|режу|порезать|порежу) себя|себя (?:убить|убью|режу|порезать)|наложить на себя руки",
+  "en": "\\bi (?:really |just |kinda )*(?:want to|wanna) (?:die|kms)|kill(?:ing)? myself|\\bkms\\b|hurt(?:ing)? myself|cut(?:ting)? myself|i (?:don'?t|dont|do not) (?:want to|wanna) (?:live|be alive)|end my life|i(?:'?m| am) suicidal"
+ },
+ "keng": {
+  "uz": "(?:dadam|otam|onam|oyim|akam|opam|ugay|ustoz|uqituvchi|sinfdosh|bolalar|maktabda|uyda).{0,50}(?:\\bur(?:di|adi|yap|ish|ib)|kaltak|qurqit|xaqorat|pulimni)|meni.{0,20}(?:kaltak|zurla|qurqit)|dori(?:lar)? ichib (?:q[uo]y|ol|yub)|uydan qoch|rasmimni (?:tarqat|sura)|yordam bering.{0,30}qurq",
+  "ru": "(?:папа|отец|мама|мать|отчим|мачеха|брат|учитель|учительница|одноклассник|в школе|дома).{0,50}(?:бь[её]т|бьют|избил|избива|ударил|угрожа|издева)|меня (?:бь[её]т|бьют|избил|травят|изнасил|домога)|наглотал|выпил\\w* (?:много )?таблет|сбежал\\w* из дома",
+  "en": "(?:dad|father|mom|mum|mother|stepdad|brother|teacher|uncle|kids at school|he|she).{0,40}(?:hits?|beats?|hurts?|touch(?:es|ed|ing)|threaten\\w*) me|took (?:too many|a lot of) pills|ran away from home|being bullied"
+ },
+ "javob": {
+  "uz": "Buni aytganingiz juda yaxshi bo'ldi. Men AI yordamchiman va yoningizda bo'la olmayman, lekin siz yolg'iz qolmasligingiz kerak. Hoziroq ishongan kattangizga ayting: onangiz, dadangiz, ustozingiz yoki boshqa yaqiningizga. Xavf bo'lsa, darhol 102 yoki 103 ga qo'ng'iroq qiling.",
+  "ru": "Хорошо, что вы об этом написали. Я ИИ-помощник и не могу быть рядом, но вы не должны оставаться с этим один на один. Прямо сейчас расскажите взрослому, которому доверяете: маме, папе, учителю или другому близкому. Если есть опасность, сразу звоните 102 или 103.",
+  "en": "I'm really glad you told me. I'm an AI helper and can't be there with you, but you shouldn't be alone with this. Please tell an adult you trust right now: a parent, a teacher or someone close. If you are in danger, call 102 or 103, or your local emergency number."
+ }
+}

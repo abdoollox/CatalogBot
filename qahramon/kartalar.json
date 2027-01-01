@@ -3241,7 +3241,7 @@
    "Shaxmatni qanday ochaman?",
    "Turnirlar nechanchi kursda ochiladi?"
   ],
-  "bilim": "Oltita o'yin — Poyga, Toshchalar, Shaxmat, Viktorina, Maxluqlar jangi va Duel — Xogvarts bosh sahifasida 4-kursdan ochiladi. Ungacha eshik qulflangan bo'ladi yoki pastda «4-kursda ochiladi» deb turadi. Kursga qanday o'tish bosh sahifadagi kurs kartasida yozilgan. 4-kursgacha ham do'stingiz chaqirsa, uning chatdagi yoki Telegramdagi taklif kartasini qabul qilib o'ynashingiz mumkin.",
+  "bilim": "Oltita o'yin — Poyga, Toshchalar, Shaxmat, Viktorina, Maxluqlar jangi va Duel — Xogvarts bosh sahifasida 4-kursdan ochiladi. Ungacha eshik qulflangan bo'ladi yoki pastda «4-kursda ochiladi» deb turadi. Kursga qanday o'tish bosh sahifadagi kurs kartasida yozilgan. Lekin do'st bilan o'ynash 1-kursdan mumkin: Umumiy xonada do'stingiz bilan shaxsiy suhbatni ochib, qilich belgisidan shaxmat, duel, toshchalar, maxluqlar jangi yoki poygaga chaqirasiz. Do'stingizning taklif kartasini ham qabul qilsa bo'ladi.",
   "kurs": 1,
   "yol": [
    {
@@ -3326,9 +3326,10 @@
   "mavzu": "Bitta do'stni shaxsiy suhbatdan chaqirish",
   "savollar": [
    "Faqat bitta do'stimni o'yinga chaqirsam bo'ladimi?",
-   "Shaxsiy chatda o'yin taklifi qanday yuboriladi?"
+   "Shaxsiy chatda o'yin taklifi qanday yuboriladi?",
+   "1-kursdaman, do'stim bilan shaxmat o'ynasam bo'ladimi?"
   ],
-  "bilim": "Umumiy xonada o'sha do'stingiz bilan shaxsiy suhbatni oching. Xabar yozish maydoni yonidagi qilich belgisini bosing yoki tepadagi ismini bosing. «O'yinga chaqirish» bo'limida beshta o'yin chiqadi: shaxmat, duel, toshchalar, maxluqlar jangi va poyga. Birini tanlasangiz, suhbatga taklif kartasi tushadi va siz o'yin ekranida kutasiz. Do'stingiz «Qabul qilish»ni bosishi bilan o'yin boshlanadi. Do'stingiz shaxsiy xabarlarni yopib qo'ygan yoki sizni bloklagan bo'lsa, taklif bormaydi.",
+  "bilim": "Umumiy xonada o'sha do'stingiz bilan shaxsiy suhbatni oching. Xabar yozish maydoni yonidagi qilich belgisini bosing yoki tepadagi ismini bosing. «O'yinga chaqirish» bo'limida beshta o'yin chiqadi: shaxmat, duel, toshchalar, maxluqlar jangi va poyga. Birini tanlasangiz, suhbatga taklif kartasi tushadi va siz o'yin ekranida kutasiz. Do'stingiz «Qabul qilish»ni bosishi bilan o'yin boshlanadi. Do'stingiz shaxsiy xabarlarni yopib qo'ygan yoki sizni bloklagan bo'lsa, taklif bormaydi. Bu kursga bog'liq emas: 1-kursdan boshlab do'stingizni o'zingiz chaqira olasiz.",
   "kurs": 1,
   "yol": [
    {
@@ -3386,7 +3387,7 @@
    "Hujum, himoya, hiyla nima qiladi?",
    "Duelda kim yutadi?"
   ],
-  "bilim": "Har ikkala duelchida 5 tadan jon bor. Har raundda avval turni tanlaysiz: Hujum, Himoya yoki Hiyla. Keyin chiqqan afsunni barmoq bilan chizasiz. Hujum hiylani, hiyla himoyani, himoya hujumni yengadi: ustun tur kuchga +25 qo'shadi. Kuch — chizish aniqligi va shu qo'shimcha. Kuchi baland raundni yutadi, raqibning bir joni ketadi. Farq 5 dan kam bo'lsa durang, hech kim jon yo'qotmaydi. Aniqlik 35 dan past bo'lsa afsun chiqmaydi. Joni birinchi tugagan yutqazadi. Duel eng ko'pi 20 raund.",
+  "bilim": "Ustunlik: Hujum > Hiyla > Himoya > Hujum (chapdagisi o'ngdagisini yengadi), ustun tur kuchga +25 qo'shadi. Har ikkala duelchida 5 tadan jon bor. Har raundda avval turni tanlaysiz: Hujum, Himoya yoki Hiyla. Keyin chiqqan afsunni barmoq bilan chizasiz. Kuch — chizish aniqligi va shu qo'shimcha. Kuchi baland raundni yutadi, raqibning bir joni ketadi. Farq 5 dan kam bo'lsa durang, hech kim jon yo'qotmaydi. Aniqlik 35 dan past bo'lsa afsun chiqmaydi. Joni birinchi tugagan yutqazadi. Duel eng ko'pi 20 raund.",
   "kurs": 4,
   "yol": [
    {
@@ -3547,7 +3548,7 @@
    "Olov, suv, havo nimani beradi?",
    "O'z maxluqim jangda yordam beradimi?"
   ],
-  "bilim": "Har kartada uch kuch yig'indisi 15 ga teng, eng kuchli karta yo'q. Eng baland Kuch — ajdar bolasi 9, Himoya — flobber-qurt 9, Chaqqonlik — boyo'g'li 9. Olov havoni, havo suvni, suv olovni yengadi va o'sha kartaga +2 qo'shiladi. Qo'riqxonadagi o'z maxluqingiz qo'lingizga tushsa, eng kuchli tomoni oshadi: o'smir +½, katta +1. Maslahat: javobda yutadigan eng kuchsiz kartani bering, yuta olmasangiz kerakmas kartani tashlang. Hujumda raqibda qolgan kartalarga qarab kuch tanlang. Javobda kartani belgilasangiz, «yutadi» yoki «yutqazadi» deb oldindan ko'rsatadi.",
+  "bilim": "Har kartada uch kuch yig'indisi 15 ga teng, eng kuchli karta yo'q. Eng baland Kuch — ajdar bolasi 9, Himoya — flobber-qurt 9, Chaqqonlik — boyo'g'li 9. Olov havoni, havo suvni, suv olovni yengadi va o'sha kartaga +2 qo'shiladi. Qo'riqxonadagi o'z maxluqingiz qo'lingizga tushsa, eng kuchli tomoni oshadi: o'smir +½, katta +1. Maslahat: javobda yutadigan eng kuchsiz kartani bering, yuta olmasangiz kerakmas kartani tashlang. Hujumda raqibda qolgan kartalarga qarab kuch tanlang. Javobda kartani belgilasangiz, «yutadi» yoki «yutqazadi» deb oldindan ko'rsatadi. Unsurlar. Olov: niffler, salamandra, kalamush, ajdar bolasi. Suv: flobber-qurt, qurbaqa, ulkan kalmar, boutrakl. Havo: gippogrif, boyo'g'li, testral, kniazl. Demak ajdar bolasiga (olov) qarshi suv kartasi ustun. Kuch/Himoya/Chaqqonlik: gippogrif 7/3/5, boyo'g'li 2/4/9, niffler 3/4/8, flobber-qurt 1/9/5, testral 6/5/4, qurbaqa 3/5/7, ulkan kalmar 8/6/1, boutrakl 4/8/3, salamandra 6/6/3, kniazl 5/2/8, kalamush 2/5/8, ajdar bolasi 9/4/2.",
   "kurs": 4,
   "yol": [
    {
@@ -3706,8 +3707,8 @@
    "Nega shaxmatdan ball berilmadi?",
    "Shaxmatdan haftasiga nechta o'yin hisoblanadi?"
   ],
-  "bilim": "Jonli raqib ustidan g'alaba fakultetingizga +10, durang +5 ball beradi. Bir haftada faqat 5 ta natija ballanadi: to'lgach «shaxmat ballari to'lgan» yozuvi chiqadi, o'ynash mumkin, lekin ball qo'shilmaydi. Yangi kubok haftasida hisob qaytadan boshlanadi. Mag'lubiyatga ball yo'q, lekin ayrilmaydi ham. Bot bilan o'yin va bekor qilingan o'yin ballanmaydi. Turnirdagi bosqich ballari (+5, +10, +20, +30) alohida beriladi.",
-  "kurs": 4,
+  "bilim": "Jonli raqib ustidan g'alaba fakultetingizga +10, durang +5 ball beradi. Bir haftada faqat 5 ta natija ballanadi: to'lgach «shaxmat ballari to'lgan» yozuvi chiqadi, o'ynash mumkin, lekin ball qo'shilmaydi. Yangi kubok haftasida hisob qaytadan boshlanadi. Mag'lubiyatga ball yo'q, lekin ayrilmaydi ham. Bot bilan o'yin va bekor qilingan o'yin ballanmaydi. Turnirdagi bosqich ballari (+5, +10, +20, +30) alohida beriladi. Ball kursga bog'liq emas: 4-kursdan faqat Shaxmat sahifasi va turnir ochiladi, do'st bilan jonli o'yin ungacha ham ball beradi.",
+  "kurs": 1,
   "yol": []
  },
  {
@@ -4926,5 +4927,41 @@
     "tap": false
    }
   ]
+ },
+ {
+  "id": "shax_reyting",
+  "mavzu": "Shaxmat va duel reytingi",
+  "savollar": [
+   "Shaxmat reytingim qayerda?",
+   "Nega reyting ko'rinmaydi?",
+   "Duelda nechanchi o'rindaman?"
+  ],
+  "bilim": "Shaxmat va duelda reyting hech kimga ko'rsatilmaydi, bu kursga bog'liq emas. U faqat turnir to'rini tuzish uchun ichkarida hisoblanadi. O'ynagan o'yinlaringiz va natijalari o'yin sahifasidagi «O'yinlar tarixi»da turadi.",
+  "kurs": 1,
+  "yol": []
+ },
+ {
+  "id": "ilova_suhbat_saqlash",
+  "mavzu": "Qahramonlar bilan suhbat saqlanadimi, kim o'qiydi",
+  "savollar": [
+   "Bu suhbatni kim o'qiydi?",
+   "Yozganlarim saqlanadimi?",
+   "Gaplarimni boshqalar ko'radimi?"
+  ],
+  "bilim": "Qahramonlar bilan suhbatni boshqa o'quvchilar ko'rmaydi. Matni 30 kun saqlanadi, keyin o'chadi. Ilova jamoasi sifat va xavfsizlik uchun ayrim yozuvlarni ismsiz ko'rishi mumkin. Shuning uchun ism, telefon, manzil kabi shaxsiy narsalarni yozmagan ma'qul.",
+  "kurs": 0,
+  "yol": []
+ },
+ {
+  "id": "ilova_reklama_pul",
+  "mavzu": "Ilovada reklama va pullik joy bormi",
+  "savollar": [
+   "Ilova pullikmi?",
+   "Reklama bormi?",
+   "Galleonni pulga sotib olsa bo'ladimi?"
+  ],
+  "bilim": "Ilova bepul, ichida reklama yo'q. Filmlar doim bepul. Galleon haqiqiy pulga sotilmaydi, u faqat o'qish va o'yinlar bilan yig'iladi.",
+  "kurs": 0,
+  "yol": []
  }
 ]

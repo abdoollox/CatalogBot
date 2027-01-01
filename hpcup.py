@@ -3486,6 +3486,7 @@ async def test_reset(user_id, bosqich=None):
                     "DELETE FROM dars_baho WHERE user_id=?",
                     "DELETE FROM dars_bellashuv WHERE user_id=?",
                     "DELETE FROM dars_rekord WHERE user_id=?",
+                    "UPDATE qahramon_suhbat SET user_id=0, savol='', javob='' WHERE user_id=?",
                     "DELETE FROM issiq WHERE user_id=?",
                     "DELETE FROM issiq_hosil WHERE user_id=?",
                     "DELETE FROM qoriq WHERE user_id=?",

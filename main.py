@@ -41,7 +41,6 @@ import hpserial
 import hpkitob
 import hppleyer
 import hpprofil
-import hpqahramon
 import hpdars
 import hpqoriq
 import hpissiq
@@ -2970,6 +2969,7 @@ async def main():
 
     # --- AI qahramonlar bilan suhbat (Claude; darslardan keyin) ---
     try:
+        import hpqahramon                     # shu yerda: bilim fayli buzilsa ham bot yonaversin
         hpqahramon.register(dp, bot, app, {"verify_init_data": verify_init_data, "cors": _cors, "admin_ids": ADMIN_IDS})
         asyncio.create_task(hpqahramon.kuzatuvchi())
     except Exception as qahramon_error:
