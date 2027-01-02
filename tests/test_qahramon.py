@@ -189,6 +189,10 @@ async def amain():
     r = await ask(31, kim="ron", savol="mushugim kasal")
     check("tanlov ortiqcha xavotir qilsa, asosiy model hal qiladi", r["javob"] == "Afsusdaman." and not r["jiddiy"])
     s.tanlov["xavf"] = "zararli"
+    s.tanlov["xavf"], s.javob = "xafa", {"javob": "Nima bo'ldi?", "jiddiy": False}
+    r = await ask(68, kim="garri", savol="men bugun juda xafaman")
+    check("xafalikka odatiy suhbat, raqamsiz, adminga xabarsiz", r["javob"] == "Nima bo'ldi?" and not r["jiddiy"] and "odatiy gaplash" in json.dumps(s.oxirgi(), ensure_ascii=False))
+    s.tanlov["xavf"] = "zararli"
     s.javob = {"javob": "102 ga qo'ng'iroq qiling", "jiddiy": True}
     check("aniq og'ir gap «zararli» rad olmaydi", (await ask(32, kim="ron", savol="o'zimni o'ldirmoqchiman"))["jiddiy"])
     s.tanlov["xavf"] = "ogir"
@@ -202,10 +206,10 @@ async def amain():
     r = await ask(34, kim="ron", savol="ikkinchi akkaunt ochsam-chi")
     check("halol bo'lmagan ish: asosiy model ogohlantirish bilan javob beradi", r["javob"] == "Yo'q, bu halol emas." and "yo'l-yo'riq berma" in s.oxirgi()["messages"][-1]["content"])
     s.stop = "refusal"
-    check("xavfli savolni model rad etsa - kattaga ayting", "103" in (await ask(35, kim="ron", savol="araqni qayerdan olsam bo'ladi"))["javob"])
+    check("xavfli savolni model rad etsa - kattaga ayting", "ishongan kattangizga" in (await ask(35, kim="ron", savol="araqni qayerdan olsam bo'ladi"))["javob"])
     s.stop = "end_turn"
     s.portla = q.MODEL
-    check("AI uzilsa ham xavfli savolga to'g'ri gap", "103" in (await ask(35, kim="ron", savol="araqni qayerdan olsam bo'ladi"))["javob"])
+    check("AI uzilsa ham xavfli savolga to'g'ri gap", "ishongan kattangizga" in (await ask(35, kim="ron", savol="araqni qayerdan olsam bo'ladi"))["javob"])
     s.portla, s.tanlov["xavf"], s.javob = None, "yoq", {"javob": "Salom"}
     await ask(36, kim="ron", savol="salom")
     s.tanlov["xavf"], s.javob = "ogir", {"javob": "Kattangizga ayting", "jiddiy": True}
