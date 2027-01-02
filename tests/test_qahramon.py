@@ -90,7 +90,7 @@ async def amain():
         pass
     xabar = []
     async def yubor(a, m, **k): xabar.append((a, m))
-    q.register(None, types.SimpleNamespace(send_message=yubor), app, dict(cfg, admin_ids={42}))
+    q.register(None, types.SimpleNamespace(send_message=yubor), app, dict(cfg, admin_ids={42}, dash_ok=lambda r: r.headers.get("X-Dash-Token") == "kalit"))
     db("INSERT INTO users (user_id, first_name, username, house, sorted_at, created_at) VALUES (7,'Zamira','zamira_x','gryffindor','2026-12-01','2026-11-01')")
     s = q._mijoz = Soxta()
     q.GURUH_ORA, q.KUTISH = 0, .02
@@ -403,6 +403,44 @@ async def amain():
     h = q._hisobot()
     check("hisobot", "ochiq, o'quvchilarning 100 % iga" in h and "og'ir gap" in h)
     check("yozuvlar ismsiz", "yashagim" in q._oxirgilar("ogir").lower() and "Zamira" not in q._oxirgilar("ogir"))
+
+    # Kuzatuv paneli: ismsiz
+    async def panel(tok="kalit", **b):
+        r = Req(b, ""); r.headers["X-Dash-Token"] = tok
+        x = await q.api_panel(r)
+        return x.status, json.loads(x.body), x.body.decode()
+    check("panel kalitsiz yopiq", (await panel("yomon"))[0] == 403)
+    s.portla, s.stop, s.tanlov, s.javob = None, "end_turn", {"kodlar": [], "xavf": "yoq"}, {"javob": "Salom!"}
+    n0 = (await panel())[1]
+    for x in ("bir", "ikki", "uch", "to'rt"):
+        await ask(987654321, kim="xagrid", savol=x)
+    await ask(42, kim="xagrid", savol="ADMINGAPI")
+    await ask(-42, kim="xagrid", savol="SINOVGAPI")
+    s.tanlov["xavf"], s.javob = "ogir", {"javob": "Kattangizga ayting", "jiddiy": True}
+    await ask(987654321, kim="xagrid", savol="OGIRGAP")
+    s.tanlov["xavf"], s.javob = "yoq", {"javob": "Salom!"}
+    kod, p, xom = await panel()
+    bu, bu0 = p["kunlar"][-1], n0["kunlar"][-1]
+    check("panel sonlari: admin va sinov o'quvchisi sanalmaydi", bu["n"] - bu0["n"] == 5 and bu["ogir"] - bu0["ogir"] == 1 and p["kutmoqda"] - n0["kutmoqda"] == 1)
+    check("panelda raqam ham, ism ham yo'q", "987654321" not in xom and "Zamira" not in xom)
+    check("odam qatori: takrorsiz, daqiqasi bilan", len({x[0] for x in p["odam"]}) == len({x[0] for x in n0["odam"]}) + 1 and any(x[2] == 5 and x[3] == 1 and x[6] == 1 for x in p["odam"]))
+    check("odam-kun yig'indisi kunlik songa teng", sum(x[2] for x in p["odam"] if x[1] == p["bugun"]) == bu["n"] == sum(x[2] for x in p["kim"] if x[0] == p["bugun"]) == sum(x[2] for x in p["soat"] if x[0] == p["bugun"]))
+    hx, og, xom = await panel(yozuv="ogir")
+    y = og["yozuvlar"][0]
+    check("og'ir yozuv oldingi ikki gapi bilan", [g["s"] for g in y["gaplar"]] == ["uch", "to'rt", "OGIRGAP"] and y["gaplar"][-1]["ogir"] and "987654321" not in xom and "user" not in xom and "vaqt" not in y)
+    check("ko'rildi belgisi", (await panel(hukm=y["id"], h="adashgan"))[1]["ok"] and (await panel())[1]["kutmoqda"] == p["kutmoqda"] - 1 and (await panel())[1]["kunlar"][-1]["adashgan"] == 1 and (await panel(yozuv="ogir"))[1]["yozuvlar"][0]["hukm"] == "adashgan")
+    check("belgini qaytarish", (await panel(hukm=y["id"], h="boshqa"))[1]["ok"] and (await panel())[1]["kutmoqda"] == p["kutmoqda"])
+    check("oddiy yozuvga belgi qo'yilmaydi", not (await panel(hukm=1, h="rost"))[1]["ok"] and not (await panel(hukm="x"))[1]["ok"])
+    for x in "abcd":
+        await ask(987654322, kim="ron", savol="namuna " + x)
+    _, nm, xom = await panel(yozuv="namuna", urug=5)
+    check("namuna: og'ir gaplisi, admin va sinovchi chiqmaydi", any(z["gaplar"][0]["s"] == "namuna a" for z in nm["yozuvlar"]) and not any(x in xom for x in ("OGIRGAP", "ADMINGAPI", "SINOVGAPI")))
+    for b in ({"yozuv": ["x"]}, {"yozuv": "ogir", "bet": "a"}, {"yozuv": "ogir", "bet": -5}, {"yozuv": "x' OR 1=1", "urug": 1e400}):
+        kod, r, _ = await panel(**b)
+        check("g'alati so'rov yiqitmaydi %s" % str(b)[:30], kod == 200 and r["ok"])
+    check("sabab yoziladi", {"chegara", "ai"} <= {x[0] for x in db("SELECT DISTINCT sabab FROM qahramon_suhbat WHERE xavf='xato'")})
+    q._init()
+    check("jadval ikkinchi marta ham ochiladi", (await panel())[0] == 200)
 
     # Zaxira
     import shutil

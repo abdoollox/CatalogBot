@@ -25,7 +25,7 @@ import logging
 import os
 import re
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from aiohttp import web
 
@@ -244,6 +244,10 @@ def _init():
         conn.execute("CREATE TABLE IF NOT EXISTS qahramon_suhbat (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kun TEXT NOT NULL,"
                      " vaqt TEXT NOT NULL, kim TEXT NOT NULL, til TEXT, joy TEXT, savol TEXT, javob TEXT, yol TEXT, bilmadim INTEGER DEFAULT 0,"
                      " jiddiy INTEGER DEFAULT 0, xavf TEXT, shikoyat INTEGER DEFAULT 0, narx REAL DEFAULT 0, ms INTEGER DEFAULT 0)")
+        bor = {r["name"] for r in conn.execute("PRAGMA table_info(qahramon_suhbat)")}
+        for u in ("sabab", "hukm"):                            # sabab: AI javob bermagani (chegara, pul, band, ai); hukm: egasi paneldan ko'rgani
+            if u not in bor:
+                conn.execute("ALTER TABLE qahramon_suhbat ADD COLUMN %s TEXT" % u)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_qahramon_odam ON qahramon_suhbat (user_id, kun)")
         conn.execute("DROP INDEX IF EXISTS idx_qahramon_kun")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_qahramon_pul ON qahramon_suhbat (kun, narx)")      # pul hisobi matnli qatorlarni o'qimasin
@@ -320,10 +324,10 @@ def _yoz(uid, kim, til, joy, savol, j, ms):
     t = hpcup.now_tk()
     conn = hpcup._connect()
     try:
-        c = conn.execute("INSERT INTO qahramon_suhbat (user_id, kun, vaqt, kim, til, joy, savol, javob, yol, bilmadim, jiddiy, xavf, narx, ms)"
-                         " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        c = conn.execute("INSERT INTO qahramon_suhbat (user_id, kun, vaqt, kim, til, joy, savol, javob, yol, bilmadim, jiddiy, xavf, narx, ms, sabab)"
+                         " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                          (int(uid), t.strftime("%Y-%m-%d"), t.isoformat(timespec="seconds"), kim, til, joy, savol, j.get("javob"), j.get("yol"),
-                          int(bool(j.get("bilmadim"))), int(bool(j.get("jiddiy"))), j.get("xavf") or "yoq", float(j.get("narx") or 0), int(ms)))
+                          int(bool(j.get("bilmadim"))), int(bool(j.get("jiddiy"))), j.get("xavf") or "yoq", float(j.get("narx") or 0), int(ms), j.get("sabab")))
         conn.commit()
         return c.lastrowid
     finally:
@@ -755,7 +759,7 @@ async def api(request):
             j = {"javob": GAP["zararli"][til], "yol": None, "bilmadim": False, "jiddiy": False, "xavf": "zararli", "narx": j.get("narx", 0)}
         sid = None
         if ("xato" not in j and n < chek) or xato == "" or j.get("narx") or _tekshir(uid, "yoz", 20):      # cheksiz qator yozib bo'lmasin
-            sid = await _yoz_ehtiyot(uid, kim, til, joy, savol, j if "xato" not in j else {"narx": j["narx"], "xavf": "xato"}, (time.monotonic() - t0) * 1000)
+            sid = await _yoz_ehtiyot(uid, kim, til, joy, savol, j if "xato" not in j else {"narx": j["narx"], "xavf": "xato", "sabab": j["xato"] if j["xato"] in ("chegara", "pul", "band") else "ai"}, (time.monotonic() - t0) * 1000)
         if "xato" in j:
             return ber(ok=False, error=j["xato"] if j["xato"] in ("chegara", "pul", "band") else "ai", qoldi=qolgan)
         if j["jiddiy"]:
@@ -822,6 +826,140 @@ def _oxirgilar(ustun, bet=1, n=10):
     return "\n\n".join("№%d · %s · %s\n— %s\n— %s" % (x["id"], x["vaqt"][5:16].replace("T", " "), x["kim"].capitalize(), x["savol"][:SAVOL_MAX], x["javob"][:250]) for x in r) or "Hozircha yo'q."
 
 
+# ---------------------------------------------------------------- kuzatuv paneli
+# Ilovada «kim yozgani ko'rsatilmaydi» deb va'da qilingan: panelga ism, raqam, hatto doimiy belgi ham ketmaydi.
+# Odam o'rnida shu javobning o'zida yasalgan tartib raqami, vaqt esa faqat soat aniqligida.
+
+PANEL_KUN = SAQLASH_KUN
+PANEL_TUR = {"ogir": "jiddiy=1", "rad": "xavf IN ('jinsiy','zararli')", "yoqmadi": "shikoyat=1", "bilmadim": "bilmadim=1"}
+
+
+def _sinovchi():
+    return tuple({int(a) for a in _cfg.get("admin_ids", ())}) or (0,)
+
+
+def _panel():
+    """Sonlar: kunlar bo'yicha va odam-kun qatorlari (panel istalgan davr uchun takrorsiz odamni o'zi sanaydi)."""
+    t = hpcup.now_tk()
+    dan, bugun = (t - timedelta(days=PANEL_KUN - 1)).strftime("%Y-%m-%d"), t.strftime("%Y-%m-%d")
+    adm = _sinovchi()
+    sh = "kun>=? AND user_id>0 AND user_id NOT IN (%s)" % ",".join("?" * len(adm))
+    conn = hpcup._connect()
+    try:
+        kun = {r["kun"]: dict(r) for r in conn.execute(
+            "SELECT kun, SUM(xavf<>'xato') n, SUM(xavf<>'xato' AND yol IS NULL) gurung, SUM(jiddiy) ogir, SUM(jiddiy=1 AND COALESCE(hukm,'')='adashgan') adashgan, SUM(xavf IN ('jinsiy','zararli')) rad, SUM(shikoyat) yoqmadi, SUM(bilmadim) bilmadim,"
+            " ROUND(SUM(CASE WHEN xavf<>'xato' THEN ms END)*1.0/MAX(1,SUM(xavf<>'xato'))/1000,1) soniya, SUM(xavf='xato' AND COALESCE(sabab,'')='ai') uzildi FROM qahramon_suhbat WHERE " + sh + " GROUP BY kun", (dan,) + adm)}
+        for r in conn.execute("SELECT kun, SUM(narx) p FROM qahramon_suhbat WHERE kun>=? GROUP BY kun", (dan,)):      # pulga adminlar sarfi ham kiradi
+            kun.setdefault(r["kun"], {"kun": r["kun"], "n": 0})["pul"] = round(r["p"] or 0, 3)
+        kim = [[r["kun"], r["kim"], r["n"]] for r in conn.execute("SELECT kun, kim, COUNT(*) n FROM qahramon_suhbat WHERE xavf<>'xato' AND " + sh + " GROUP BY kun, kim", (dan,) + adm)]
+        soat = [[r["kun"], int(r["s"]), r["n"]] for r in conn.execute("SELECT kun, substr(vaqt,12,2) s, COUNT(*) n FROM qahramon_suhbat WHERE xavf<>'xato' AND " + sh + " GROUP BY kun, s", (dan,) + adm)]
+        q = conn.execute("SELECT user_id u, kun, vaqt, xavf, sabab FROM qahramon_suhbat WHERE " + sh + " ORDER BY user_id, id", (dan,) + adm).fetchall()
+        kut = conn.execute("SELECT COUNT(*) FROM qahramon_suhbat WHERE jiddiy=1 AND hukm IS NULL AND savol<>'' AND " + sh, (dan,) + adm).fetchone()[0]
+        oy = conn.execute("SELECT COALESCE(SUM(narx),0) FROM qahramon_suhbat WHERE kun>=?", (bugun[:7] + "-01",)).fetchone()[0]
+        birinchi = {r["u"]: r["k"] for r in conn.execute("SELECT user_id u, MIN(kun) k FROM qahramon_suhbat WHERE xavf<>'xato' AND user_id<>0 GROUP BY user_id")}
+    finally:
+        conn.close()
+    odam, oxir = {}, {}
+    for r in q:                                                # har odam-kun: xabarlar, daqiqa (30 daqiqadan uzun tanaffus - yangi suhbat), chegaraga urildimi
+        z = odam.setdefault((r["u"], r["kun"]), [0, 0, 0.0, 0])
+        if r["xavf"] == "xato":
+            z[3] = z[3] or int(r["sabab"] in ("chegara", "pul"))
+            continue
+        z[0] += 1
+        try:
+            v = datetime.fromisoformat(r["vaqt"]).timestamp()
+        except ValueError:
+            continue
+        o = oxir.get(r["u"])
+        if o is None or v - o > 1800:
+            z[1] += 1
+        else:
+            z[2] += (v - o) / 60
+        oxir[r["u"]] = v
+    nom = {u: i for i, u in enumerate(sorted({u for u, _ in odam}, key=lambda u: hmac.new(_TUZ, b"%d" % u, hashlib.sha256).digest()))}
+    return {"rejim": rejim()["rejim"], "foiz": rejim()["foiz"], "kalit": bool(kalit()), "bugun": bugun, "chegara": kun_pul(), "odatda": KUN_PUL, "oy": round(oy, 2), "oy_chegara": OY_PUL, "odam_kun": ODAM_KUN,
+            "kunlar": [kun[k] for k in sorted(kun)], "kim": kim, "soat": soat, "kutmoqda": kut,
+            # [odam tartibi, kun, xabar, suhbat, daqiqa, chegaraga urildi, shu kuni birinchi marta keldi]
+            "odam": sorted([nom[u], k, z[0], z[1], round(z[2], 1), z[3], int(birinchi.get(u) == k)] for (u, k), z in odam.items())}
+
+
+_TUZ = os.urandom(16)      # har ishga tushganda yangi: tartib raqamidan odamni topib bo'lmaydi
+
+
+def _panel_yozuv(tur, bet=0, urug=0):
+    """Yozuvlar ismsiz. ogir/rad/yoqmadi/bilmadim - belgilangan gap va undan oldingi ikkitasi; namuna - tasodifiy suhbatlar (og'ir gaplisiz)."""
+    dan = (hpcup.now_tk() - timedelta(days=PANEL_KUN - 1)).strftime("%Y-%m-%d")
+    adm = _sinovchi()
+    sh = " AND kun>=? AND savol<>'' AND user_id>0 AND user_id NOT IN (%s)" % ",".join("?" * len(adm))
+    conn = hpcup._connect()
+
+    def gap(r):
+        return {"s": r["savol"], "j": r["javob"] or "", "yol": bool(r["yol"]), "ogir": bool(r["jiddiy"]), "xavf": r["xavf"]}
+
+    def bosh(r):
+        return {"kun": r["kun"], "soat": int(r["vaqt"][11:13]), "kim": r["kim"], "til": r["til"] or "uz", "joy": JOY.get(r["joy"], "")}
+    try:
+        if tur in PANEL_TUR:
+            jami = conn.execute("SELECT COUNT(*) FROM qahramon_suhbat WHERE " + PANEL_TUR[tur] + sh, (dan,) + adm).fetchone()[0]
+            r = []
+            for x in conn.execute("SELECT * FROM qahramon_suhbat WHERE " + PANEL_TUR[tur] + sh + " ORDER BY id DESC LIMIT 20 OFFSET ?", (dan,) + adm + (bet * 20,)).fetchall():
+                old = conn.execute("SELECT * FROM qahramon_suhbat WHERE user_id=? AND kim=? AND id<? AND vaqt>=? AND savol<>'' AND xavf<>'xato' ORDER BY id DESC LIMIT 2",
+                                   (x["user_id"], x["kim"], x["id"], (datetime.fromisoformat(x["vaqt"]) - timedelta(hours=1)).isoformat(timespec="seconds"))).fetchall()
+                r.append(dict(bosh(x), id=x["id"], hukm=x["hukm"] or "", gaplar=[gap(o) for o in reversed(old)] + [gap(x)]))
+            return {"tur": tur, "jami": jami, "bet": bet, "yozuvlar": r}
+        uch = (hpcup.now_tk() - timedelta(days=2)).strftime("%Y-%m-%d")
+        g = conn.execute("SELECT user_id u, kun, kim, COUNT(*) n FROM qahramon_suhbat WHERE xavf<>'xato'" + sh + " GROUP BY user_id, kun, kim HAVING n>=3 AND SUM(jiddiy)=0", (uch,) + adm).fetchall()
+        g = sorted(g, key=lambda x: hashlib.sha256(b"%d:%d:%s:%s" % (urug, x["u"], x["kun"].encode(), x["kim"].encode())).digest())
+        r = []
+        for x in g[:8]:
+            z = conn.execute("SELECT * FROM qahramon_suhbat WHERE user_id=? AND kun=? AND kim=? AND xavf<>'xato' AND savol<>'' ORDER BY id LIMIT 30", (x["u"], x["kun"], x["kim"])).fetchall()
+            if z:
+                r.append(dict(bosh(z[0]), gaplar=[gap(o) for o in z]))
+        return {"tur": "namuna", "jami": len(g), "yozuvlar": r}
+    finally:
+        conn.close()
+
+
+def _hukm(sid, h):
+    conn = hpcup._connect()
+    try:
+        n = conn.execute("UPDATE qahramon_suhbat SET hukm=? WHERE id=? AND jiddiy=1", (h or None, int(sid))).rowcount
+        conn.commit()
+        return n > 0
+    finally:
+        conn.close()
+
+
+async def api_panel(request):
+    """POST {} -> sonlar; {yozuv: ogir|rad|yoqmadi|bilmadim|namuna, bet?, urug?} -> matnlar; {hukm: id, h: rost|adashgan|''}"""
+    cors = _cfg["cors"]
+    if request.method == "OPTIONS":
+        return cors(web.Response(status=204))
+    if not _cfg["dash_ok"](request):
+        return cors(web.json_response({"ok": False, "error": "bad_token"}, status=403))
+    try:
+        b = await request.json()
+    except Exception:
+        b = {}
+    b = b if isinstance(b, dict) else {}
+
+    def son(k, eng):
+        try:
+            return max(0, min(eng, int(b.get(k) or 0)))
+        except (TypeError, ValueError, OverflowError):
+            return 0
+    if "hukm" in b:
+        h = b.get("h") if b.get("h") in ("rost", "adashgan") else ""
+        return cors(web.json_response({"ok": await asyncio.to_thread(_hukm, son("hukm", 2 ** 53), h)}))
+    if b.get("yozuv"):
+        tur = b["yozuv"] if isinstance(b["yozuv"], str) and b["yozuv"] in PANEL_TUR else "namuna"
+        r = web.json_response(dict(await asyncio.to_thread(_panel_yozuv, tur, son("bet", 500), son("urug", 2 ** 31)), ok=True))
+    else:
+        r = web.json_response(dict(await asyncio.to_thread(_panel), ok=True))
+    r.headers["Cache-Control"] = "no-store"
+    return cors(r)
+
+
 async def _ochir(xabar):
     """O'quvchilar yozgani admin chatida ham qolib ketmasin: «30 kun saqlanadi» degan va'da buzilmasin."""
     await asyncio.sleep(KORISH)
@@ -866,13 +1004,14 @@ async def kuzatuvchi():
 
 
 def register(dp, bot, app, cfg):
-    """cfg: verify_init_data, cors, admin_ids. hpdars DAN KEYIN ulanadi."""
+    """cfg: verify_init_data, cors, admin_ids, dash_ok. hpdars DAN KEYIN ulanadi."""
     global _oyna, _xavf_oyna
     _cfg.update(cfg, bot=bot)
     _init()
     _oyna = asyncio.Semaphore(OYNA)
     _xavf_oyna = asyncio.Semaphore(6)
     app.router.add_route("*", "/api/qahramon", api)
+    app.router.add_route("*", "/api/qahramon/panel", api_panel)
     if dp is not None:
         from aiogram.filters import Command
         dp.message.register(on_qahramon, Command("qahramon"))

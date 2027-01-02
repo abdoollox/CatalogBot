@@ -2970,7 +2970,8 @@ async def main():
     # --- AI qahramonlar bilan suhbat (Claude; darslardan keyin) ---
     try:
         import hpqahramon                     # shu yerda: bilim fayli buzilsa ham bot yonaversin
-        hpqahramon.register(dp, bot, app, {"verify_init_data": verify_init_data, "cors": _cors, "admin_ids": ADMIN_IDS})
+        hpqahramon.register(dp, bot, app, {"verify_init_data": verify_init_data, "cors": _cors, "admin_ids": ADMIN_IDS,
+                                                "dash_ok": lambda req: bool(DASH_TOKEN) and hmac.compare_digest(req.headers.get("X-Dash-Token", ""), DASH_TOKEN)})
         asyncio.create_task(hpqahramon.kuzatuvchi())
     except Exception as qahramon_error:
         logging.error("Qahramonlar moduli ishga tushmadi: %s", qahramon_error)
