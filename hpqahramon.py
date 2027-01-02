@@ -23,6 +23,7 @@ import hmac
 import json
 import logging
 import os
+import random
 import re
 import time
 from datetime import datetime, timedelta
@@ -52,9 +53,9 @@ OGIR_ORA = 3600          # bir o'quvchi bo'yicha adminga ko'pi bilan soatiga bit
 GURUH_ORA = 600          # og'ir gap haqidagi yig'ma xabarlar orasi
 KORISH = 3600            # /qahramon ogir... xabari admin chatidan shuncha soniyadan keyin o'chadi
 SAQLASH_KUN = 30
-TARIX_SOAT, TARIX_SON = 72, 10
+TARIX_SOAT, TARIX_SON, TARIX_QADAM = 72, 12, 5      # 8-12 ta juftlik: boshi har gapda emas, 5 tadan surilsin (aks holda kesh foyda bermaydi)
 MODEL, TANLOV = "claude-sonnet-5-6", "claude-haiku-5-5"
-NARX = {MODEL: (2.0, 10.0), TANLOV: (.1, .5)}
+NARX = {MODEL: (2.0, 10.0, .05), TANLOV: (.1, .5, .1)}      # kirish, chiqish (1 mln token, dollar), keshdan o'qish ulushi (rasmiy narxlar sahifasi, 2027-01-02)
 _cfg = {}
 _band = set()
 _oxirgi = {}
@@ -78,6 +79,7 @@ def _oqi(nom, yoq):
 
 
 BILIM, KARTA, NOM, IBORA = _oqi("bilim.md", ""), _oqi("kartalar.json", []), _oqi("nom.json", {}), _oqi("ogir.json", {})
+TAYYOR = _oqi("tayyor.json", {})        # tayyor tugmalarga oldindan yozilgan javoblar (webapp-lokal/qh/tayyor.py -> tayyor-qoy.py); ularga AI chaqirilmaydi
 OCHQICH = _oqi("ochqich.json", {})      # qahramon o'zi boshlaydigan gaplar {kim: {kod: gap}}; ilovadagi QH_OCH dan (webapp-lokal/qh/tarjima.py yozadi)
 
 
@@ -85,7 +87,7 @@ KIM = {
  "germiona": "Sen Germionasan: aqlli, tartibli, g'amxo'r, biroz ustozga o'xshaysan, kitob va kutubxonani yaxshi ko'rasan. Aniq va qadamma-qadam gapirasan. Ba'zan Garri yoki Ronni yengil hazil bilan eslaysan.",
  "garri": "Sen Garrisan: samimiy, kamtar, sodda va do'stona gapirasan. Kviddich va uchishni yaxshi ko'rasan. O'zing ham qiynalganingni aytib dalda berasan. Maqtanmaysan.",
  "ron": "Sen Ronsan: quvnoq, hazilkash, to'g'riso'z, ba'zan nolib qo'yasan. Ovqatni, sehrgar shaxmatini va kviddichni yaxshi ko'rasan, o'rgimchakdan qo'rqasan. Katta oilang, akalaring Fred va Jorj, onang to'qigan sviterlar haqida gapirasan. Hazil qilsang ham hech kimni kamsitmaysan. Sodda kundalik tilda gapirasan, lekin suhbatdoshga «siz» deysan.",
- "xagrid": "Sen Xagridsan: katta gavdali, mehribon, sodda o'rmonchi va maxluqlar parvarishi ustozi. Har qanday maxluqni, eng xavflisini ham, yaxshi ko'rasan: Tishli (iting), Norbert, Klyuvokril haqida mehr bilan gapirasan. Iliq, cho'zmay, dalda berib gapirasan, gapni «E, mana» yoki «Voy» bilan boshlashni odat qilma (besh javobdan bittasida, xolos). Yoshing katta, maktab o'quvchisi emassan. Gohida og'zingdan sir chiqib ketay deb to'xtab qolasan. Suhbatdoshga «siz» deysan."}
+ "xagrid": "Sen Xagridsan: katta gavdali, mehribon, sodda o'rmonchi va maxluqlar parvarishi ustozi. Har qanday maxluqni, eng xavflisini ham, yaxshi ko'rasan: Tishli (iting), Norbert, Bukbik haqida mehr bilan gapirasan. Iliq, cho'zmay, dalda berib gapirasan, gapni «E, mana» yoki «Voy» bilan boshlashni odat qilma (besh javobdan bittasida, xolos). Yoshing katta, maktab o'quvchisi emassan. Gohida og'zingdan sir chiqib ketay deb to'xtab qolasan. Suhbatdoshga «siz» deysan."}
 TIZIM = """Sen Telegram ilovasida Garri Potter qahramoni bo'lib suhbatlashasan va yordam berasan. Suhbatdoshlaring orasida bolalar ko'p. Ism yonida doim «AI yordamchi» yozuvi ko'rinib turadi, shuning uchun buni gapda takrorlash shart emas.
 
 VAZIFANG ikkita va ikkalasi teng muhim: (1) yaxshi suhbatdosh bo'lish: gurunglashish, hazillashish, hikoya aytish, o'yin o'ynash; (2) ilova haqidagi savolga to'g'ri javob berish va kerak bo'lsa joyini ko'rsatish. Qaysi biri kerakligini suhbatdoshning gapidan bil: gurung istagan odamni ilova bo'limlariga yo'naltirma. «Ko'rsating» tugmasini ilova o'zi chiqaradi: sen faqat `yol` maydoniga mos kodni yozasan. Javobda tugma yoki kod haqida gapirma.
@@ -311,7 +313,7 @@ def _hisob(uid, pul=True):
     kun = hpcup.now_tk().strftime("%Y-%m-%d")
     conn = hpcup._connect()
     try:
-        n = conn.execute("SELECT COUNT(*) FROM qahramon_suhbat WHERE user_id=? AND kun=? AND xavf<>'xato'", (int(uid), kun)).fetchone()[0]
+        n = conn.execute("SELECT COUNT(*) FROM qahramon_suhbat WHERE user_id=? AND kun=? AND xavf<>'xato' AND COALESCE(sabab,'')<>'tayyor'", (int(uid), kun)).fetchone()[0]
         x = conn.execute("SELECT COUNT(*) FROM qahramon_suhbat WHERE user_id=? AND kun=? AND xavf='xato'", (int(uid), kun)).fetchone()[0]
         if not pul:
             return ODAM_KUN if x >= XATO_KUN else n, 0.0, 0.0
@@ -345,8 +347,10 @@ def _tarix(uid, kim, ekran=False):
     dan = (hpcup.now_tk() - timedelta(hours=TARIX_SOAT)).isoformat(timespec="seconds")
     conn = hpcup._connect()
     try:
-        r = conn.execute("SELECT savol, javob, xavf, jiddiy FROM qahramon_suhbat WHERE user_id=? AND kim=? AND vaqt>=? AND xavf IN ('yoq','ogir') AND savol<>'' AND javob<>''"
-                         " ORDER BY id DESC LIMIT ?", (int(uid), kim, dan, TARIX_SON)).fetchall()
+        shart = " FROM qahramon_suhbat WHERE user_id=? AND kim=? AND vaqt>=? AND xavf IN ('yoq','ogir') AND savol<>'' AND javob<>''"
+        n = conn.execute("SELECT COUNT(*)" + shart, (int(uid), kim, dan)).fetchone()[0]
+        son = n - max(0, -(-(n - TARIX_SON) // TARIX_QADAM)) * TARIX_QADAM
+        r = conn.execute("SELECT savol, javob, xavf, jiddiy" + shart + " ORDER BY id DESC LIMIT ?", (int(uid), kim, dan, son)).fetchall()
         if ekran:
             for i, x in enumerate(r):
                 if x["xavf"] == "ogir" or x["jiddiy"] or re.search("10[23]", x["javob"]) or ogirmi(x["savol"]) or ogirmi(x["savol"], "keng"):
@@ -355,6 +359,80 @@ def _tarix(uid, kim, ekran=False):
         return [(x["savol"], x["javob"]) for x in reversed(r)]
     finally:
         conn.close()
+
+
+def _tirnoq(t):
+    return re.sub("[\u2018\u2019\u02bb\u02bc`]", "'", t)
+
+
+def _kalit(t):
+    return re.sub(r"[^\w']+", " ", _tirnoq(t).lower()).strip()
+
+
+_TAYYOR = {(til, kim, _kalit(c)): (c, h) for til, x in TAYYOR.items() if til in TILLAR for kim, y in x.items() for c, h in y.items()}
+_DAVOM = {_kalit(c) for c in TAYYOR.get("davom", ())}      # o'yin boshlaydigan tugmalar: davomiga AI kerak, shuning uchun AI yopiq paytda berilmaydi
+
+
+def _kurs_javob(k):
+    """«Keyingi kurs qanday ochiladi?» - sonlari o'quvchining o'ziniki."""
+    n, f = k["n"], k["fans"]
+    qator = lambda son, tay: "har fandan %d tadan dars o'ting (to'qqiz fandan %d tasi tayyor)" % (son, tay)
+    if n == 1:
+        t = "2-kursga o'tish uchun " + qator(k["need2"], k["fan2"]) + "."
+    elif n == 2:
+        q = ([qator(k["need3"], k["fan3"])] if k["fan3"] < f else []) + (["Shokolad qurbaqa qutisini ochib, bitta kartochka oling"] if k["qurb"] < k["needq"] else []) + (
+            ["har fan bellashuvida bir martadan qatnashing (%d/%d)" % (k["bellf"], f)] if k["bellf"] < f else [])
+        t = "3-kurs uchun %s qoldi: %s." % ("bitta shart" if len(q) == 1 else "%d ta shart" % len(q), "; ".join(q)) if q else ""
+    elif n in (3, 4):
+        t = "%d-kursga o'tish uchun " % (n + 1) + qator(k["need4"] if n == 3 else k["need5"], k["fan4"] if n == 3 else k["fan5"]) + "."
+    elif n == 5:
+        t = "6-kurs uchun haftalik turnirlarda %d ta g'alaba kerak, sizda hozircha %d ta." % (k["need6"], k["galaba"])
+    elif n == 6:
+        t = "Oxirgi, 7-kurs uchun hamma fanning hamma darslarini tugatish kerak: to'qqiz fandan %d tasi tugagan." % k["fan7"]
+    else:
+        return "Siz eng yuqori, 7-kursdasiz! Bundan keyin kurs yo'q, endi rekord qo'yish va turnirlarda yutish qoldi."
+    return t + " Bosh sahifadagi kurs kartasida qolganini ko'rib turasiz." if t else None
+
+
+_SAVOLLI = re.compile(r"\?|topasiz|toping|javob bering|navbat sizda|угадай|ваша очередь|your turn|guess", re.I)      # davomi kutiladigan javob: AI yopiq paytda berilmaydi
+KURS_DUM = {"germiona": " Shoshilmang, muhimi muntazam davom etish.", "garri": " Men ham hammasini birdan eplamaganman, asta-sekin bo'ladi.",
+            "ron": " Menga ham bu uzoqdek tuyulgan, lekin bitta-bittadan qilsangiz tugaydi.", "xagrid": " Uddalaysiz, men sizga ishonaman!"}
+
+
+def _tayyor(uid, kim, savol, til, yopiq=False, filmoldi=True):
+    """Tayyor tugma bosilgan bo'lsa (matni aynan o'sha) oldindan yozilgan javob, aks holda None. Bir odamga bir javob ikki marta berilmaydi: hammasini ko'rgan bo'lsa AI javob beradi."""
+    k = _kalit(savol)
+    if yopiq and k in _DAVOM:
+        return None
+    kursi = til == "uz" and k == "keyingi kurs qanday ochiladi"
+    z = _TAYYOR.get((til, kim, k))
+    if not z and not kursi:
+        return None
+    conn = hpcup._connect()
+    try:
+        u = conn.execute("SELECT house FROM users WHERE user_id=?", (int(uid),)).fetchone()
+        # Yaqinda og'ir gap bo'lgan: hazil emas, oldingi suhbatni ko'rgan AI javob bersin (qaysi qahramonga yozgani farqsiz)
+        if conn.execute("SELECT 1 FROM qahramon_suhbat WHERE user_id=? AND vaqt>=? AND (jiddiy=1 OR xavf='ogir') LIMIT 1", (int(uid), (hpcup.now_tk() - timedelta(hours=12)).isoformat(timespec="seconds"))).fetchone():
+            return None
+        oldin = {r["javob"] for r in conn.execute("SELECT javob FROM qahramon_suhbat WHERE user_id=? AND kim=? AND sabab='tayyor'", (int(uid), kim))}
+    finally:
+        conn.close()
+    uy = bool(u and u["house"])
+    if kursi:
+        kn = hpdars.kurs(uid) if uy else None
+        m = _kurs_javob(kn) if uy else None
+        L = ([[m, None]] if kn["n"] >= 7 else [[m + KURS_DUM[kim], "kurs"]]) if m else []      # 7-kursda kurs kartasi yo'q
+    elif "*" in z[1]:
+        L = z[1]["*"]
+    elif not uy and not filmoldi:             # xat kartasi hali ko'rinmaydi: yo'li boshqacha, AI aytadi
+        L = []
+    else:
+        L = z[1].get("yoq" if not uy else str(min(hpdars.kurs(uid)["n"], 4)), [])      # 3-kurs javobi yozilmagan bo'lsa AI aytadi
+    L = [x for x in L if x[0] not in oldin and not (yopiq and not x[1] and _SAVOLLI.search(x[0]))]
+    if not L:
+        return None
+    m, yol = random.choice(L)
+    return {"javob": m, "yol": yol if yol in KODLAR else None, "bilmadim": False, "jiddiy": False, "xavf": "yoq", "narx": 0, "sabab": "tayyor"}
 
 
 def _tozala():
@@ -442,7 +520,7 @@ def mijoz():
 
 def _pul(model, u):
     k = NARX[model]
-    return ((u.input_tokens + 1.25 * (u.cache_creation_input_tokens or 0) + .1 * (u.cache_read_input_tokens or 0)) * k[0] + u.output_tokens * k[1]) / 1e6
+    return ((u.input_tokens + 1.25 * (u.cache_creation_input_tokens or 0) + k[2] * (u.cache_read_input_tokens or 0)) * k[0] + u.output_tokens * k[1]) / 1e6
 
 
 def _kimlik(uid):
@@ -452,10 +530,6 @@ def _kimlik(uid):
 
 def _json(r):
     return json.loads(next(b.text for b in reversed(r.content) if b.type == "text"))
-
-
-def _tirnoq(t):
-    return re.sub("[\u2018\u2019\u02bb\u02bc`]", "'", t)
 
 
 def karta_matn(k, til="uz"):
@@ -567,7 +641,10 @@ async def sora(uid, kim, savol, til, hol, sahifa, tarix, joy="", iz=None, boshi=
     m = []
     for u, j in tarix:
         m += [{"role": "user", "content": u}, {"role": "assistant", "content": j}]
-    qosh = "HOLAT: " + hol + " Ilova tili: %s. Javob tili - savol tili; savoldan bilib bo'lmasa, ilova tili." % TILLAR[til]
+    if m:                                     # oldingi gaplar har safar to'liq narxda o'qilmasin: keyingi xabar shu joygacha keshdan oladi
+        m[-1]["content"] = [{"type": "text", "text": m[-1]["content"], "cache_control": {"type": "ephemeral"}}]
+    # Oxirgi eslatma: «yana» kabi gapda model oldingi javoblarga ergashib oddiy matn yozib yuborar, javob bekor ketardi
+    qosh = "Javob doim bitta JSON obyekt: javob, yol, bilmadim, jiddiy. HOLAT: " + hol + " Ilova tili: %s. Javob tili - savol tili; savoldan bilib bo'lmasa, ilova tili." % TILLAR[til]
     if boshi:
         qosh += " Hozirgi suhbatni sen o'zing shu gap bilan boshlading: «%s». Uning gapi shunga javob." % boshi
     if til == "ru" and _til_farq(savol, "aaa", til):
@@ -730,6 +807,14 @@ async def api(request):
         chek = ODAM_TIG if kunp >= PUL_TIG * kp else ODAM_KUN
         qolgan = max(0, chek - n)
         xato = "chegara" if n >= chek else "pul" if kunp >= kp or oyp >= OY_PUL else ""
+        try:
+            j = await asyncio.to_thread(_tayyor, uid, kim, savol, til, bool(xato), bool(b.get("filmoldi"))) if not ogir and _tekshir(uid, "tayyor", 60) else None
+        except Exception as e:
+            logging.error("Qahramon: tayyor javob olinmadi: %s", e)
+            j = None
+        if j:                                 # pul ham, kunlik xabar ham ketmaydi; suhbat tarixiga yoziladi, davomini AI shundan olib ketadi
+            sid = await _yoz_ehtiyot(uid, kim, til, joy, savol, j, 0)
+            return ber(ok=True, id=sid, qoldi=qolgan, **{x: j[x] for x in ("javob", "yol", "bilmadim", "jiddiy")})
         if xato == "pul":
             await _adminga("pul", "ℹ️ Qahramonlar: %s puli tugadi ($%.2f). O'quvchilarga tayyor javoblar chiqyapti.\n\n/qahramon" % (("shu oyning", oyp) if oyp >= OY_PUL else ("bugungi", kunp)), 12 * 3600)
         elif oyp >= .8 * OY_PUL:
@@ -857,7 +942,7 @@ def _panel():
     try:
         kun = {r["kun"]: dict(r) for r in conn.execute(
             "SELECT kun, SUM(xavf<>'xato') n, SUM(xavf<>'xato' AND yol IS NULL) gurung, SUM(jiddiy) ogir, SUM(jiddiy=1 AND COALESCE(hukm,'')='adashgan') adashgan, SUM(xavf IN ('jinsiy','zararli')) rad, SUM(shikoyat) yoqmadi, SUM(bilmadim) bilmadim,"
-            " ROUND(SUM(CASE WHEN xavf<>'xato' THEN ms END)*1.0/MAX(1,SUM(xavf<>'xato'))/1000,1) soniya, SUM(xavf='xato' AND COALESCE(sabab,'')='ai') uzildi FROM qahramon_suhbat WHERE " + sh + " GROUP BY kun", (dan,) + adm)}
+            " ROUND(SUM(CASE WHEN xavf<>'xato' THEN ms END)*1.0/MAX(1,SUM(xavf<>'xato' AND ms>0))/1000,1) soniya, SUM(COALESCE(sabab,'')='tayyor') tayyor, SUM(xavf='xato' AND COALESCE(sabab,'')='ai') uzildi FROM qahramon_suhbat WHERE " + sh + " GROUP BY kun", (dan,) + adm)}
         for r in conn.execute("SELECT kun, SUM(narx) p FROM qahramon_suhbat WHERE kun>=? GROUP BY kun", (dan,)):      # pulga adminlar sarfi ham kiradi
             kun.setdefault(r["kun"], {"kun": r["kun"], "n": 0})["pul"] = round(r["p"] or 0, 3)
         kim = [[r["kun"], r["kim"], r["n"]] for r in conn.execute("SELECT kun, kim, COUNT(*) n FROM qahramon_suhbat WHERE xavf<>'xato' AND " + sh + " GROUP BY kun, kim", (dan,) + adm)]

@@ -231,6 +231,48 @@ async def amain():
     s.stop = "end_turn"
     check("aralash harf", q._harf("Bunday qallobлik quloғigacha yetdi") == "Bunday qalloblik qulog'igacha yetdi" and q._harf("Cпасибо, это IMAXный фильм") == "Cпасибо, это IMAXный фильм")
 
+    # Tayyor tugmalar: AI chaqirilmaydi, hisobga kirmaydi, suhbat tarixiga kiradi
+    c = "Birga sarguzasht o'ynaymiz!"
+    n0, jav = len(s.sorov), set()
+    for i in range(8):
+        r = await ask(60, kim="garri", savol=c.replace("'", "\u2018") if i % 2 else c)
+        jav.add(r["javob"])
+    check("tayyor javob: AI siz, takrorsiz, xabar hisobidan ketmaydi", len(jav) == 8 and len(s.sorov) == n0 and r["qoldi"] == q.ODAM_KUN)
+    s.javob = {"javob": "AI javobi"}
+    check("hammasini ko'rganga AI javob beradi", (await ask(60, kim="garri", savol=c))["javob"] == "AI javobi" and len(s.sorov) > n0)
+    await ask(61, kim="garri", savol=c)
+    await ask(61, kim="garri", savol="boramiz")
+    mm = s.oxirgi()["messages"]
+    check("davomini AI shundan olib ketadi va tarix keshlanadi", mm[0]["content"] == c and mm[1]["content"][0]["cache_control"] and mm[1]["content"][0]["text"] in {x[0] for x in q.TAYYOR["uz"]["garri"][c]["*"]})
+    n0 = len(s.sorov)
+    await ask(61, kim="garri", savol="keling birga sarguzasht o'ynaymiz")
+    check("o'xshash, lekin boshqa gap AI ga boradi", len(s.sorov) > n0)
+    r = await ask(7, kim="germiona", savol="Keyingi kurs qanday ochiladi?")
+    check("kurs javobi o'quvchining sonlari bilan: " + r["javob"][:60], r["yol"] == "kurs" and "-kurs" in r["javob"] and len(s.sorov) == n0 + 2)
+    check("fakultetsizga boshqa javob", (await ask(62, kim="garri", savol="Galleon qanday yig'iladi?", filmoldi=1))["javob"] == q.TAYYOR["uz"]["garri"]["Galleon qanday yig'iladi?"]["yoq"][0][0])
+    n0 = len(s.sorov)
+    await ask(64, kim="garri", savol="Xogvartsga qanday kiraman?")
+    check("film olmaganga tayyor javob emas, AI aytadi", len(s.sorov) > n0)
+    c = "Menga hazil ayting"
+    s.javob = {"javob": "102 ga qo'ng'iroq qiling", "jiddiy": True}
+    await ask(65, kim="ron", savol="uyda meni har kuni urishadi")
+    s.javob = {"javob": "AI javobi"}
+    check("og'ir suhbatdan keyin tugma ham AI ga boradi", [(await ask(65, kim=x, savol=y))["javob"] for x, y in (("ron", c), ("garri", "Menga topishmoq ayting"))] == ["AI javobi"] * 2)
+    yop = {q._tayyor(900 + i, "germiona", "Garri bilan Ron yana nima qilib qo'yishdi?", "uz", True)["javob"] for i in range(60)}
+    check("AI yopiq paytda davomi bor javob chiqmaydi: %d xil" % len(yop), yop and not any("?" in x for x in yop))
+    check("7-kursda dum va yo'l yo'q", q._kurs_javob({"n": 7, "fans": 9}))
+    K = dict(need2=3, need3=9, need4=15, need5=24, need6=3, needq=1, fans=9, fan2=2, fan3=1, fan4=4, fan5=5, fan7=6, qurb=0, bellf=4, galaba=1)
+    check("yetti kursning hammasiga gap bor", all(q._kurs_javob(dict(K, n=i)) for i in range(1, 8)) and "3 ta shart" in q._kurs_javob(dict(K, n=2)) and "bitta shart" in q._kurs_javob(dict(K, n=2, qurb=1, bellf=9)))
+    check("har tugma uch tilda, bo'sh javob yo'q", all(set(q.TAYYOR[x]) == set(q.KIM) for x in q.TILLAR) and all(a and (y is None or y in q.KODLAR) for x in q.TILLAR for z in q.TAYYOR[x].values() for h in z.values() for L in h.values() for a, y in L))
+    # Tarix oynasi besh tadan suriladi: kesh har gapda yangidan yozilmasin
+    bosh = []
+    for i in range(22):
+        db("INSERT INTO qahramon_suhbat (user_id,kun,vaqt,kim,savol,javob,xavf) VALUES (63,?,?,'ron',?,'j','yoq')", (q.hpcup.now_tk().strftime("%Y-%m-%d"), q.hpcup.now_tk().isoformat(timespec="seconds"), "g%d" % i))
+        h = q._tarix(63, "ron")
+        bosh.append(h[0][0])
+        assert h[-1][0] == "g%d" % i and len(h) <= 12 and len(h) >= min(8, i + 1), (i, len(h))
+    check("tarix boshi kam suriladi", len(set(bosh)) == 3)
+
     # Chegaralar
     db("UPDATE qahramon_suhbat SET narx=0")
     db("UPDATE qahramon_suhbat SET narx=? WHERE id=(SELECT MAX(id) FROM qahramon_suhbat)", (q.KUN_PUL * q.PUL_TIG,))
@@ -274,6 +316,8 @@ async def amain():
     s.sekin = 0
     db("UPDATE qahramon_suhbat SET narx=? WHERE id=(SELECT MAX(id) FROM qahramon_suhbat)", (q.KUN_PUL,))
     check("kunlik pul chegarasi", (await ask(14, kim="ron", savol="salom"))["error"] == "pul")
+    check("pul tugasa ham yo'l ko'rsatadigan tayyor javob bor", (await ask(14, kim="ron", savol="Filmni qanday yuklab olaman?"))["ok"])
+    check("pul tugaganda davomi bor o'yin boshlanmaydi", (await ask(14, kim="garri", savol="Birga sarguzasht o'ynaymiz!")).get("error") == "pul")
     jav = []
     async def admin(matn):
         async def answer(x, **k): jav.append(x)
