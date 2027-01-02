@@ -427,7 +427,7 @@ async def amain():
     check("odam-kun yig'indisi kunlik songa teng", sum(x[2] for x in p["odam"] if x[1] == p["bugun"]) == bu["n"] == sum(x[2] for x in p["kim"] if x[0] == p["bugun"]) == sum(x[2] for x in p["soat"] if x[0] == p["bugun"]))
     hx, og, xom = await panel(yozuv="ogir")
     y = og["yozuvlar"][0]
-    check("og'ir yozuv oldingi ikki gapi bilan", [g["s"] for g in y["gaplar"]] == ["uch", "to'rt", "OGIRGAP"] and y["gaplar"][-1]["ogir"] and "987654321" not in xom and "user" not in xom and "vaqt" not in y)
+    check("og'ir yozuv oldingi ikki gapi bilan", [g["s"] for g in y["gaplar"]] == ["uch", "to'rt", "OGIRGAP"] and y["gaplar"][-1]["ogir"] and "987654321" not in xom and "user" not in xom and "vaqt" not in y and "soat" not in y and y["payt"] and not y["joy"])
     check("ko'rildi belgisi", (await panel(hukm=y["id"], h="adashgan"))[1]["ok"] and (await panel())[1]["kutmoqda"] == p["kutmoqda"] - 1 and (await panel())[1]["kunlar"][-1]["adashgan"] == 1 and (await panel(yozuv="ogir"))[1]["yozuvlar"][0]["hukm"] == "adashgan")
     check("belgini qaytarish", (await panel(hukm=y["id"], h="boshqa"))[1]["ok"] and (await panel())[1]["kutmoqda"] == p["kutmoqda"])
     check("oddiy yozuvga belgi qo'yilmaydi", not (await panel(hukm=1, h="rost"))[1]["ok"] and not (await panel(hukm="x"))[1]["ok"])
@@ -435,9 +435,26 @@ async def amain():
         await ask(987654322, kim="ron", savol="namuna " + x)
     _, nm, xom = await panel(yozuv="namuna", urug=5)
     check("namuna: og'ir gaplisi, admin va sinovchi chiqmaydi", any(z["gaplar"][0]["s"] == "namuna a" for z in nm["yozuvlar"]) and not any(x in xom for x in ("OGIRGAP", "ADMINGAPI", "SINOVGAPI")))
-    for b in ({"yozuv": ["x"]}, {"yozuv": "ogir", "bet": "a"}, {"yozuv": "ogir", "bet": -5}, {"yozuv": "x' OR 1=1", "urug": 1e400}):
+    for b in ({"yozuv": ["x"]}, {"yozuv": "ogir", "oldin": "a"}, {"yozuv": "ogir", "oldin": -5}, {"yozuv": "x' OR 1=1", "urug": 1e400}):
         kod, r, _ = await panel(**b)
         check("g'alati so'rov yiqitmaydi %s" % str(b)[:30], kod == 200 and r["ok"])
+    nq = q._niqob
+    check("panelda ism, maktab va sinf yashirin", all(not re.search(b, nq(a)) for a, b in (("Mening ismim Zamira Karimova, 45-maktab 6-B sinf", "Zamira|Karimova|45|6-B"), ("меня зовут Аня Петрова, школа 12", "Аня|Петрова|12"), ("my name is Tom", "Tom"), ("maktab № 7 da o'qiyman", "7"))))
+    check("oddiy gap buzilmaydi", all(nq(a) == a for a in ("5 ta dars o'tdim", "men 2 oldim onam urishadi", "1/2+1/3 nechchi", "3-kursdaman", "ismi nima", "2-o'rin", "4-5 marta")))
+    check("javobda dars raqami yashirin", nq("Navbatda Afsunlar, 12-dars", True) == "Navbatda Afsunlar, …-dars")
+    db("DELETE FROM qahramon_suhbat WHERE user_id=777")
+    for k, v in (("2027-01-01", "23:50"), ("2027-01-01", "23:58"), ("2027-01-02", "00:05"), ("2027-01-02", "00:12")):
+        db("INSERT INTO qahramon_suhbat (user_id,kun,vaqt,kim,savol,javob,xavf) VALUES (777,?,?,'ron','x','y','yoq')", (k, "%sT%s:00+05:00" % (k, v)))
+    eski_dan, q.PANEL_KUN = q.PANEL_KUN, 9000
+    z = [x for x in (await panel())[1]["odam"] if x[1] in ("2027-01-01", "2027-01-02") and x[2] == 2]
+    q.PANEL_KUN = eski_dan
+    check("yarim tundagi suhbat ikkala kunda ham sanaladi", [x[3] for x in z[:2]] == [1, 1])
+    db("UPDATE qahramon_suhbat SET user_id=0 WHERE user_id=987654322")
+    db("UPDATE qahramon_ilk SET kun='2026-01-01' WHERE user_id=987654322")
+    await ask(987654322, kim="ron", savol="yana keldim")
+    check("30 kundan keyin qaytgan odam yangi emas", sum(x[6] for x in (await panel())[1]["odam"] if x[2] == 1) == sum(1 for (u,) in db("SELECT user_id FROM qahramon_suhbat WHERE xavf<>'xato' AND user_id>0 AND user_id<>42 GROUP BY user_id HAVING COUNT(*)=1") if db("SELECT kun FROM qahramon_ilk WHERE user_id=?", (u,)) == [(p["bugun"],)]))
+    og = (await panel(yozuv="ogir"))[1]
+    check("keyingi sahifa raqam bo'yicha", all(x["id"] < og["yozuvlar"][0]["id"] for x in (await panel(yozuv="ogir", oldin=og["yozuvlar"][0]["id"]))[1]["yozuvlar"]))
     check("sabab yoziladi", {"chegara", "ai"} <= {x[0] for x in db("SELECT DISTINCT sabab FROM qahramon_suhbat WHERE xavf='xato'")})
     q._init()
     check("jadval ikkinchi marta ham ochiladi", (await panel())[0] == 200)
