@@ -1527,23 +1527,23 @@
 }
 },
 "chat_kim_yozsin": {
-"Umumiy xona": {
-"ru": "Гостиная",
-"en": "Common room"
-},
 "Katta zal": {
 "ru": "Большой зал",
 "en": "Great Hall"
+},
+"Umumiy xona": {
+"ru": "Гостиная",
+"en": "Common room"
 }
 },
 "chat_bloklash": {
-"Umumiy xona": {
-"ru": "Гостиная",
-"en": "Common room"
-},
 "Katta zal": {
 "ru": "Большой зал",
 "en": "Great Hall"
+},
+"Umumiy xona": {
+"ru": "Гостиная",
+"en": "Common room"
 }
 },
 "chat_blokdan_chiqarish": {
@@ -1569,13 +1569,13 @@
 }
 },
 "chat_shaxsiy_boshlash": {
-"Umumiy xona": {
-"ru": "Гостиная",
-"en": "Common room"
-},
 "Katta zal": {
 "ru": "Большой зал",
 "en": "Great Hall"
+},
+"Umumiy xona": {
+"ru": "Гостиная",
+"en": "Common room"
 }
 },
 "chat_javob": {
@@ -1617,10 +1617,6 @@
 }
 },
 "pochta_qanday_xatlar": {
-"Shaxsiy xabar": {
-"ru": "Личное сообщение",
-"en": "Private message"
-},
 "Fakultetlar kubogi": {
 "ru": "Кубок факультетов",
 "en": "House Cup"
@@ -1628,6 +1624,10 @@
 "Xogvarts yo'li": {
 "ru": "Путь в Хогвартс",
 "en": "Road to Hogwarts"
+},
+"Shaxsiy xabar": {
+"ru": "Личное сообщение",
+"en": "Private message"
 }
 },
 "nishon_kubok": {
@@ -1643,13 +1643,13 @@
 }
 },
 "kutubxona_kitob_oqish": {
-"O'qish": {
-"ru": "Читать",
-"en": "Read"
-},
 "Ochish": {
 "ru": "Открыть",
 "en": "Open"
+},
+"O'qish": {
+"ru": "Читать",
+"en": "Read"
 }
 },
 "kutubxona_kitob_ochish": {
@@ -1677,13 +1677,13 @@
 }
 },
 "kutubxona_kitob_ochilmadi": {
-"O'qish": {
-"ru": "Читать",
-"en": "Read"
-},
 "Qayta urinish": {
 "ru": "Повторить",
 "en": "Try again"
+},
+"O'qish": {
+"ru": "Читать",
+"en": "Read"
 }
 },
 "xog_saralash": {
@@ -1725,13 +1725,13 @@
 "ru": "В Большой зал",
 "en": "Great Hall"
 },
-"Tasodifiy": {
-"ru": "Случайный",
-"en": "Random"
-},
 "Bekor qilish": {
 "ru": "Отменить",
 "en": "Cancel"
+},
+"Tasodifiy": {
+"ru": "Случайный",
+"en": "Random"
 }
 },
 "shax_dost_kod": {
@@ -1741,13 +1741,13 @@
 }
 },
 "shax_oyin_boshqaruv": {
-"Bekor qilish": {
-"ru": "Отменить",
-"en": "Cancel"
-},
 "Chiqish": {
 "ru": "Выйти",
 "en": "Leave"
+},
+"Bekor qilish": {
+"ru": "Отменить",
+"en": "Cancel"
 }
 },
 "shax_bot": {
@@ -1769,13 +1769,13 @@
 }
 },
 "chat_taklif_kartasi": {
-"Qabul qilish": {
-"ru": "Принять вызов",
-"en": "Accept"
-},
 "Taklif muddati tugadi": {
 "ru": "Срок приглашения истёк",
 "en": "The invite has expired"
+},
+"Qabul qilish": {
+"ru": "Принять вызов",
+"en": "Accept"
 }
 },
 "chat_shikoyat": {

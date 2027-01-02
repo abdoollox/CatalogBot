@@ -1,0 +1,22 @@
+{
+ "garri": {
+  "garri1": "Tunda yo'lakda g'alati pichirlash eshitdim. Birga borib ko'ramizmi?",
+  "garri2": "Sizga bir savolim bor: supurgida uchish yaxshimi yoki ko'rinmas bo'lish?",
+  "garri3": "Ron bilan bahslashib qoldik: eng zo'r afsun qaysi? Siz nima deysiz?"
+ },
+ "germiona": {
+  "germiona1": "Kutubxonada g'alati topishmoq topib oldim. Birga yechib ko'ramizmi?",
+  "germiona2": "Bir kunga istalgan darsga kirish mumkin bo'lsa, qaysi birini tanlardingiz?",
+  "germiona3": "Bugun rosa ko'p o'qidim, endi bir oz gaplashgim bor. Kuningiz qanday o'tdi?"
+ },
+ "ron": {
+  "ron1": "Fred bilan Jorj menga bitta konfet berishdi. Yesammikan? Siz nima deysiz?",
+  "ron2": "Tez javob bering: qovoqli pirogmi yoki shokolad qurbaqa?",
+  "ron3": "Yangi hazil topdim, lekin Germiona kulmadi. Siz bahosini bering-chi."
+ },
+ "xagrid": {
+  "xagrid1": "Bugun o'rmonda g'alati iz ko'rdim. Kimniki ekanini topishga yordam berasizmi?",
+  "xagrid2": "Ayting-chi, istalgan maxluqni boqish mumkin bo'lsa, qaysi birini olardingiz?",
+  "xagrid3": "Tishli yana nimanidir yashirib qo'yibdi. Nima ekanini topa olasizmi?"
+ }
+}
