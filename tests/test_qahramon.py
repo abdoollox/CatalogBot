@@ -273,6 +273,20 @@ async def amain():
     s.sekin = 0
     db("UPDATE qahramon_suhbat SET narx=? WHERE id=(SELECT MAX(id) FROM qahramon_suhbat)", (q.KUN_PUL,))
     check("kunlik pul chegarasi", (await ask(14, kim="ron", savol="salom"))["error"] == "pul")
+    jav = []
+    async def admin(matn):
+        async def answer(x, **k): jav.append(x)
+        await q.on_qahramon(types.SimpleNamespace(from_user=types.SimpleNamespace(id=42), chat=types.SimpleNamespace(type="private"), text=matn, answer=answer))
+    await admin("/qahramon pul 8")
+    check("bugunga oshirilgan chegara", "/ $8" in jav[-1] and q.rejim()["rejim"] == "ochiq" and (await ask(14, kim="ron", savol="salom"))["ok"])
+    await admin("/qahramon pul 900")
+    check("chegaraning eng ko'pi", q.kun_pul() == q.PUL_MAX)
+    await admin("/qahramon pul abc")
+    check("tushunarsiz son o'zgartirmaydi", q.kun_pul() == q.PUL_MAX)
+    q._rejim_saqla(pul={"kun": "2020-01-01", "son": 8})
+    check("ertasiga o'zi qaytadi", q.kun_pul() == q.KUN_PUL)
+    await admin("/qahramon foiz 100")
+    check("boshqa buyruq chegarani buzmaydi", q.rejim()["pul"]["son"] == 8 and q.rejim()["foiz"] == 100)
     db("UPDATE qahramon_suhbat SET narx=0")
     # Xato bilan tugagan savol odamning hisobidan ketmaydi
     s.portla = q.MODEL

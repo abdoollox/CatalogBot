@@ -40,6 +40,7 @@ ODAM_KUN = 30            # bir odamga kuniga xabar (suhbat uchun)
 ODAM_TIG = 15            # kunlik pulning PUL_TIG qismi sarflangach: ko'p gaplashganlar boshqalarga joy beradi
 PUL_TIG = .6
 KUN_PUL = 5.0            # hammasiga kuniga, dollar
+PUL_MAX = 20.0           # bir kunlik chegarani shundan oshirib bo'lmaydi
 OY_PUL = 90.0            # oyiga, dollar (oylik API krediti 100)
 OYNA = 8                 # bir vaqtda Claude'ga eng ko'p so'rov
 KUTISH = 5.0             # navbat to'la bo'lsa shuncha kutadi, keyin «band»
@@ -255,9 +256,21 @@ def rejim():
     try:
         with open(REJIM_PATH, encoding="utf-8") as f:
             d = json.load(f)
-        return {"rejim": d.get("rejim") if d.get("rejim") in ("yopiq", "sinov", "ochiq") else "sinov", "foiz": max(0, min(100, int(d.get("foiz", 100))))}
+        r = {"rejim": d.get("rejim") if d.get("rejim") in ("yopiq", "sinov", "ochiq") else "sinov", "foiz": max(0, min(100, int(d.get("foiz", 100))))}
+        if isinstance(d.get("pul"), dict):
+            r["pul"] = d["pul"]
+        return r
     except Exception:
         return {"rejim": "sinov", "foiz": 100}
+
+
+def kun_pul():
+    """Bugungi chegara, dollar. /qahramon pul 8 - faqat shu kunga, ertasiga o'zi KUN_PUL ga qaytadi."""
+    p = rejim().get("pul") or {}
+    try:
+        return max(0.0, min(PUL_MAX, float(p["son"]))) if p.get("kun") == hpcup.now_tk().strftime("%Y-%m-%d") else KUN_PUL
+    except (KeyError, TypeError, ValueError):
+        return KUN_PUL
 
 
 def _rejim_saqla(**k):
@@ -700,9 +713,10 @@ async def api(request):
             if len(d) > 2000:
                 for x in [x for x, v in d.items() if t0 - v > muddat]:
                     d.pop(x, None)
-        chek = ODAM_TIG if kunp >= PUL_TIG * KUN_PUL else ODAM_KUN
+        kp = kun_pul()
+        chek = ODAM_TIG if kunp >= PUL_TIG * kp else ODAM_KUN
         qolgan = max(0, chek - n)
-        xato = "chegara" if n >= chek else "pul" if kunp >= KUN_PUL or oyp >= OY_PUL else ""
+        xato = "chegara" if n >= chek else "pul" if kunp >= kp or oyp >= OY_PUL else ""
         if xato == "pul":
             await _adminga("pul", "ℹ️ Qahramonlar: %s puli tugadi ($%.2f). O'quvchilarga tayyor javoblar chiqyapti.\n\n/qahramon" % (("shu oyning", oyp) if oyp >= OY_PUL else ("bugungi", kunp)), 12 * 3600)
         elif oyp >= .8 * OY_PUL:
@@ -794,8 +808,8 @@ def _hisobot():
     nom = {"yopiq": "yopiq (hech kimga ko'rinmaydi)", "sinov": "sinov (faqat adminlarga)", "ochiq": "ochiq, o'quvchilarning %d %% iga" % r["foiz"]}
     return ("🪄 Qahramonlar: %s\nAI kaliti: %s\n\nBugun: %d ta javob, %d kishi, $%.2f / $%.0f, AI javob bermadi: %d\n7 kun: %d ta javob, %d kishi\n"
             "  yo'l ko'rsatildi: %d, bilmadi: %d, yoqmadi: %d, og'ir gap: %d\n  o'rtacha javob: %.1f soniya\n  %s\nShu oy: $%.2f / $%.0f\n\n"
-            "/qahramon sinov | ochiq | yopiq\n/qahramon foiz 20 — o'quvchilarning 20 %% iga\n/qahramon bilmadim | yoqmadi | ogir — oxirgi yozuvlar (ismsiz; keyingi sahifa: /qahramon ogir 2)"
-            % (nom[r["rejim"]], "bor" if kalit() else "YO'Q", b["n"], b["o"], b["p"], KUN_PUL, b["x"], h["n"], h["o"], h["y"], h["b"], h["s"], h["j"], h["ms"] / 1000,
+            "/qahramon sinov | ochiq | yopiq\n/qahramon foiz 20 — o'quvchilarning 20 %% iga\n/qahramon pul 8 — faqat bugungi chegara, dollar\n/qahramon bilmadim | yoqmadi | ogir — oxirgi yozuvlar (ismsiz; keyingi sahifa: /qahramon ogir 2)"
+            % (nom[r["rejim"]], "bor" if kalit() else "YO'Q", b["n"], b["o"], b["p"], kun_pul(), b["x"], h["n"], h["o"], h["y"], h["b"], h["s"], h["j"], h["ms"] / 1000,
                ", ".join("%s %d" % (x["kim"].capitalize(), x["n"]) for x in k) or "suhbat yo'q", oy, OY_PUL))
 
 
@@ -825,6 +839,9 @@ async def on_qahramon(message):
         await asyncio.to_thread(_rejim_saqla, rejim=a[0])
     elif len(a) > 1 and a[0] == "foiz" and a[1].rstrip("%").isdigit():
         await asyncio.to_thread(_rejim_saqla, foiz=max(0, min(100, int(a[1].rstrip("%")))))
+    elif len(a) > 1 and a[0] == "pul" and re.fullmatch(r"\$?\d{1,3}(?:[.,]\d+)?\$?", a[1]):
+        await asyncio.to_thread(_rejim_saqla, pul={"kun": hpcup.now_tk().strftime("%Y-%m-%d"), "son": min(PUL_MAX, float(a[1].strip("$").replace(",", ".")))})
+        _admin_vaqt.pop("pul", None)          # yangi chegara ham tugasa, yana xabar kelsin
     elif a and a[0] in ("bilmadim", "yoqmadi", "ogir"):
         t = await asyncio.to_thread(_oxirgilar, a[0], int(a[1][:4]) if len(a) > 1 and a[1].isdigit() else 1)
         t += "\n\nBu xabar 1 soatdan keyin o'chadi."
