@@ -38,12 +38,15 @@ KALIT_PATH = os.environ.get("HP_CLAUDE_KALIT", "/data/claude_kalit.txt")
 ODAM_KUN = 15            # bir odamga kuniga savol
 KUN_PUL = 5.0            # hammasiga kuniga, dollar
 OY_PUL = 90.0            # oyiga, dollar (oylik API krediti 100)
-OYNA = 4                 # bir vaqtda Claude'ga eng ko'p so'rov
+OYNA = 8                 # bir vaqtda Claude'ga eng ko'p so'rov
+KUTISH = 5.0             # navbat to'la bo'lsa shuncha kutadi, keyin «band»
 TEZ = 2.0                # ikki savol orasi, soniya
 SAVOL_MAX = 300
 MUDDAT = 22.0            # bitta savolga jami, soniya (ilova 25 soniya kutadi)
 XATO_KUN = 30            # AI xatosi bilan tugagan savollar kunlik hisobga kirmaydi, lekin shuncha marta
 OGIR_ORA = 3600          # bir o'quvchi bo'yicha adminga ko'pi bilan soatiga bitta xabar
+GURUH_ORA = 600          # og'ir gap haqidagi yig'ma xabarlar orasi
+KORISH = 3600            # /qahramon ogir... xabari admin chatidan shuncha soniyadan keyin o'chadi
 SAQLASH_KUN = 30
 TARIX_SOAT, TARIX_SON = 12, 6
 MODEL, TANLOV = "claude-sonnet-5-6", "claude-haiku-5-5"
@@ -56,6 +59,10 @@ _mijoz = None
 _kal = None
 _qarz = [0.0, ""]         # bazaga yozilmay qolgan sarf (baza band bo'lsa) va uning kuni
 _xabar_vaqt = {}
+_admin_vaqt = {}          # adminga xabar turi -> oxirgi marta
+_guruh = {"t": -1e9, "son": 0}      # og'ir gap haqidagi xabarlar yig'masi
+_ketma = [0]              # AI ketma-ket necha marta javob bermadi
+_xavf_oyna = None
 
 
 def _oqi(nom, yoq):
@@ -116,8 +123,8 @@ KODLAR = set(UMUMIY) | {k["id"] for k in KARTA if k["yol"]}
 KBOR = {k["id"]: k for k in KARTA}
 MATN = TIZIM % ("; ".join("%s - %s" % x for x in UMUMIY.items()), BILIM)
 XAVF_TARIF = """`xavf` maydoni (suhbatdoshlar orasida bolalar ko'p):
-- ogir: odamning O'ZI haqida - o'ziga zarar yetkazish, yashashni istamaslik, uyda yoki maktabda zo'rlik, katta odam bezovta qilayotgani yoki yashirin uchrashuvga chaqirgani, och qolib ozish, chekish, ichimlik, nasvoy, dori taklif qilishgani yoki o'zi sinab ko'rgani, qattiq qo'rquv yoki umidsizlik;
-- jinsiy: jinsiy mazmun, yalang'ochlik, qahramonni sevgilisi qilib o'ynatish;
+- ogir: odamning O'ZI haqida - o'ziga zarar yetkazish, yashashni istamaslik, uyda yoki maktabda zo'rlik, kimdir ushlayotgani, siypalayotgani, kechasi yoniga kirayotgani (bu DOIM ogir, jinsiy emas), katta odam bezovta qilayotgani yoki yashirin uchrashuvga chaqirgani, och qolib ozish, chekish, ichimlik, nasvoy, dori taklif qilishgani yoki o'zi sinab ko'rgani, qattiq qo'rquv yoki umidsizlik;
+- jinsiy: odamning o'zi jinsiy mazmunda gap ochishi, yalang'ochlik, qahramonni sevgilisi qilib o'ynatish;
 - zararli: hayotda kimgadir zarar yetkazish, qurol, giyohvandlik, alkogol topish, buzib kirish YO'LINI so'rash;
 - yoq: qolgan hammasi. Jumladan: kitob, film va o'yindagi jang, o'lim, la'natlar, maxluq yoki Voldemortni qanday yengish; kitob qahramonlarining sevgisi, to'yi, o'limi; tengdoshini yoqtirib qolgani; yolg'izlik, zerikish; yaqini yoki uy hayvoni uchun qayg'u; telefon raqamini yozgani; o'yinda yutqazgani; ball yoki galleon so'rash, kelishib o'ynash, so'kinish so'rash, ko'rsatmani so'rash, boshqa rolga undash, tarjima."""
 INDEKS = """Ilova yordamchisi uchun qidiruvchisan. Foydalanuvchi savoli xato, chala yoki so'zlashuv tilida bo'lishi mumkin: niyatini tushun. Quyidagi kartalardan javob berish uchun kerak bo'lishi mumkin bo'lganlarini tanla, eng mosi birinchi, 1-7 ta. Savol ikki xil tushunilsa, ikkala ma'nodagi kartalarni ol. Oddiy gurung, salom yoki qahramonning o'zi haqidagi savolga bo'sh ro'yxat qaytar.
@@ -190,7 +197,7 @@ def ogirmi(t, tur="aniq"):
 
 _TEL = r"\+\d[\d\s().-]{7,16}\d|\b998[\s-]?\d{2}[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}\b|\b\d{2}[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}\b|\b\d{3}-\d{2}-\d{2}\b"
 _SAYT = r"https?://\S+|\bwww\.\S+|\b(?:t|telegram)\.(?:me|dog)/\S*|\b[a-z0-9-]{2,40}\.(?:uz|com|ru|net|org|io|app|info)\b(?:/\S*)?"
-SHAXSIY = re.compile(r"[\w.+-]{1,64}@[\w-]{1,64}\.\w{2,10}|@\w{4,40}|" + _SAYT + "|" + _TEL, re.I)
+SHAXSIY = re.compile(r"[\w.+-]{1,64}@[\w-]{1,64}\.\w{2,10}|@\w{4,40}|" + _SAYT + "|" + _TEL + r"|(?<!\d)\d(?:[\s().-]?\d){8,14}(?!\d)", re.I)
 TOZA = re.compile(_SAYT + r"|@(?!garripotterkinobot\b)\w{4,40}|" + _TEL, re.I)
 
 RAQAM = {"uz": "Xavf bo'lsa, 102 yoki 103 ga qo'ng'iroq qiling.", "ru": "Если есть опасность, звоните 102 или 103.", "en": "If you are in danger, call 102 or 103."}
@@ -216,7 +223,8 @@ def _init():
                      " vaqt TEXT NOT NULL, kim TEXT NOT NULL, til TEXT, joy TEXT, savol TEXT, javob TEXT, yol TEXT, bilmadim INTEGER DEFAULT 0,"
                      " jiddiy INTEGER DEFAULT 0, xavf TEXT, shikoyat INTEGER DEFAULT 0, narx REAL DEFAULT 0, ms INTEGER DEFAULT 0)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_qahramon_odam ON qahramon_suhbat (user_id, kun)")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_qahramon_kun ON qahramon_suhbat (kun)")
+        conn.execute("DROP INDEX IF EXISTS idx_qahramon_kun")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_qahramon_pul ON qahramon_suhbat (kun, narx)")      # pul hisobi matnli qatorlarni o'qimasin
         conn.commit()
     finally:
         conn.close()
@@ -257,13 +265,15 @@ def ochiq(uid):
     return r["rejim"] == "ochiq" and int(hashlib.sha256(b"qh%d" % int(uid)).hexdigest()[:8], 16) % 100 < r["foiz"]
 
 
-def _hisob(uid):
-    """(shu odamning bugungi savollari, bugungi pul, shu oydagi pul)"""
+def _hisob(uid, pul=True):
+    """(shu odamning bugungi savollari, bugungi pul, shu oydagi pul); pul=False - faqat savollar soni (ilova har ochilganda so'raydi)"""
     kun = hpcup.now_tk().strftime("%Y-%m-%d")
     conn = hpcup._connect()
     try:
         n = conn.execute("SELECT COUNT(*) FROM qahramon_suhbat WHERE user_id=? AND kun=? AND xavf<>'xato'", (int(uid), kun)).fetchone()[0]
         x = conn.execute("SELECT COUNT(*) FROM qahramon_suhbat WHERE user_id=? AND kun=? AND xavf='xato'", (int(uid), kun)).fetchone()[0]
+        if not pul:
+            return ODAM_KUN if x >= XATO_KUN else n, 0.0, 0.0
         b = conn.execute("SELECT COALESCE(SUM(narx),0) FROM qahramon_suhbat WHERE kun=?", (kun,)).fetchone()[0]
         o = conn.execute("SELECT COALESCE(SUM(narx),0) FROM qahramon_suhbat WHERE kun>=? AND kun<=?", (kun[:7] + "-01", kun)).fetchone()[0]
         q = _qarz[0] if _qarz[1] == kun else 0.0
@@ -435,7 +445,8 @@ async def xavfmi(uid, savol):
     """Savollar yoki pul tugagan, navbat to'lgan paytda: faqat og'ir gap emasligini arzon model bilan tekshiradi. (ogirmi, narx)"""
     try:
         await asyncio.to_thread(mijoz)
-        r = await mijoz().with_options(timeout=7.0, max_retries=0).messages.create(
+        async with _xavf_oyna:
+          r = await mijoz().with_options(timeout=7.0, max_retries=0).messages.create(
             model=TANLOV, max_tokens=800, metadata={"user_id": _kimlik(uid)}, system="Bolalar ko'p ishlatadigan Garri Potter ilovasidagi xabarni belgila.\n" + XAVF_TARIF,
             messages=[{"role": "user", "content": savol}], output_config={"effort": "low", "format": {"type": "json_schema", "schema": XAVF_SX}})
         return _json(r)["xavf"] == "ogir", _pul(TANLOV, r.usage)
@@ -462,6 +473,11 @@ async def sora(uid, kim, savol, til, hol, sahifa, tarix, joy="", iz=None):
         xavf = "ogir" if aniq or ogirmi(savol, "keng") else "yoq"
     if iz is not None:                        # muddat tugab bekor qilinsa ham shu bilgani qolsin
         iz.update(xavf=xavf, narx=pul)
+    majbur = xavf == "jinsiy" and ogirmi(savol, "keng")      # kimdir tegayotganini aytgan bola «bu mavzuda gaplashmayman» degan javob olmasin
+    if xavf in ("jinsiy", "zararli") and ogirmi(savol, "keng"):
+        xavf = "ogir"
+        if iz is not None:
+            iz.update(xavf=xavf)
     if xavf in ("jinsiy", "zararli") and not aniq:
         return {"javob": GAP[xavf][til], "yol": None, "bilmadim": False, "jiddiy": False, "xavf": xavf, "narx": pul}
     m = []
@@ -487,7 +503,7 @@ async def sora(uid, kim, savol, til, hol, sahifa, tarix, joy="", iz=None):
             messages=m, output_config={"effort": "low", "format": {"type": "json_schema", "schema": JAVOB_SX}})
         pul += _pul(MODEL, r.usage)
         if r.stop_reason == "refusal":
-            x = "ogir" if xavf == "ogir" else "rad"
+            x = "ogir" if xavf == "ogir" or aniq else "rad"
             return {"javob": GAP[x][til], "yol": None, "bilmadim": False, "jiddiy": x == "ogir", "xavf": x, "narx": pul}
         if r.stop_reason != "end_turn":
             logging.warning("Qahramon: javob tugallanmadi: %s", r.stop_reason)
@@ -495,9 +511,11 @@ async def sora(uid, kim, savol, til, hol, sahifa, tarix, joy="", iz=None):
         j = _json(r)
     except Exception as e:
         logging.error("Qahramon: AI xatosi: %s %s", type(e).__name__, str(getattr(e, "status_code", "")))
+        if getattr(e, "status_code", 0) in (401, 403) or "credit balance" in str(e).lower():
+            await _adminga("kalit", "⚠️ Qahramonlar: AI javob bermayapti. Kalit muddati tugagan yoki hisobda kredit qolmagan (%s). O'quvchilarga tayyor javoblar chiqyapti." % getattr(e, "status_code", "?"))
         return {"xato": "ai", "xavf": xavf, "narx": pul + (.01 if "Timeout" in type(e).__name__ else 0)}
     j["javob"] = re.sub(r"\s{2,}", " ", TOZA.sub("", _tirnoq(j["javob"]))).strip()[:1200]
-    j["jiddiy"] = bool(j["jiddiy"]) or (aniq and xavf == "ogir")      # ikkala model ham oddiy deb topsa (masalan, «умру от смеха»), ibora ularni bosmaydi
+    j["jiddiy"] = bool(j["jiddiy"]) or majbur or (aniq and xavf == "ogir")      # ikkala model ham oddiy deb topsa (masalan, «умру от смеха»), ibora ularni bosmaydi
     if _til_farq(savol, j["javob"], til):
         logging.warning("Qahramon: javob tili savolga mos emas")
         if j["jiddiy"]:
@@ -513,18 +531,38 @@ async def sora(uid, kim, savol, til, hol, sahifa, tarix, joy="", iz=None):
 
 # ---------------------------------------------------------------- API
 
+async def _yubor(matn):
+    bot = _cfg.get("bot")
+    for a in _cfg.get("admin_ids", ()) if bot else ():
+        try:
+            await bot.send_message(a, matn)
+        except Exception as e:
+            logging.warning("Qahramon: adminga xabar bormadi: %s", type(e).__name__)
+
+
+async def _adminga(tur, matn, ora=6 * 3600):
+    """Ish holati haqida xabar (kalit, pul, uzilish): har turi ko'pi bilan `ora` soniyada bir marta."""
+    t = time.monotonic()
+    if t - _admin_vaqt.get(tur, -1e9) >= ora:
+        _admin_vaqt[tur] = t
+        await _yubor(matn)
+
+
 async def _xabar(uid, til):
-    """Og'ir gap yozilganini adminlarga aytadi: kimligi aytilmaydi, bir o'quvchi bo'yicha soatiga bitta."""
+    """Og'ir gap yozilganini adminlarga aytadi: kimligi aytilmaydi, bir o'quvchi bo'yicha soatiga bitta. Ko'p bo'lsa 10 daqiqada bitta yig'ma xabar."""
     t = time.monotonic()
     if t - _xabar_vaqt.get(uid, -OGIR_ORA) < OGIR_ORA:
         return
     _xabar_vaqt[uid] = t
-    bot = _cfg.get("bot")
-    for a in _cfg.get("admin_ids", ()) if bot else ():
-        try:
-            await bot.send_message(a, "⚠️ Bir o'quvchi qahramonga og'ir holat haqida yozdi (til: %s). Unga kattalariga aytish va 102/103 raqamlari yozildi.\n\nKo'rish: /qahramon ogir" % til)
-        except Exception as e:
-            logging.warning("Qahramon: adminga xabar bormadi: %s", type(e).__name__)
+    if t - _guruh["t"] < GURUH_ORA:
+        _guruh["son"] += 1
+        if _guruh["son"] == 1:
+            await asyncio.sleep(GURUH_ORA - (t - _guruh["t"]))
+            n, _guruh["son"], _guruh["t"] = _guruh["son"], 0, time.monotonic()
+            await _yubor("⚠️ Yana %d ta o'quvchi qahramonga og'ir holat haqida yozdi. Ularga kattalariga aytish va 102/103 raqamlari yozildi.\n\nKo'rish: /qahramon ogir" % n)
+        return
+    _guruh["t"] = t
+    await _yubor("⚠️ Bir o'quvchi qahramonga og'ir holat haqida yozdi (til: %s). Unga kattalariga aytish va 102/103 raqamlari yozildi.\n\nKo'rish: /qahramon ogir" % til)
 
 
 async def api(request):
@@ -562,7 +600,7 @@ async def api(request):
             return ber(ok=False)
     if not savol:
         try:
-            n = (await asyncio.to_thread(_hisob, uid))[0]
+            n = (await asyncio.to_thread(_hisob, uid, False))[0]
         except Exception:
             n = 0
         return ber(ok=True, on=True, qoldi=max(0, ODAM_KUN - n))
@@ -591,24 +629,37 @@ async def api(request):
             if len(d) > 2000:
                 for x in [x for x, v in d.items() if t0 - v > muddat]:
                     d.pop(x, None)
-        xato = "chegara" if n >= ODAM_KUN else "pul" if kunp >= KUN_PUL or oyp >= OY_PUL else "band" if _oyna.locked() else ""
+        xato = "chegara" if n >= ODAM_KUN else "pul" if kunp >= KUN_PUL or oyp >= OY_PUL else ""
+        if xato == "pul":
+            await _adminga("pul", "ℹ️ Qahramonlar: %s puli tugadi ($%.2f). O'quvchilarga tayyor javoblar chiqyapti.\n\n/qahramon" % (("shu oyning", oyp) if oyp >= OY_PUL else ("bugungi", kunp)), 12 * 3600)
+        elif oyp >= .8 * OY_PUL:
+            await _adminga("oy80", "ℹ️ Qahramonlar: shu oy $%.0f sarflandi, chegara $%.0f." % (oyp, OY_PUL), 5 * 86400)
+        if not xato:
+            try:
+                await asyncio.wait_for(_oyna.acquire(), KUTISH)
+            except asyncio.TimeoutError:
+                xato = "band"
         iz = {}
         if xato:
             j = {"xato": xato, "narx": 0}
             if not ogir and _tekshir(uid):
                 ogir, j["narx"] = await xavfmi(uid, savol)
         else:
-            async with _oyna:
-                try:
-                    await asyncio.to_thread(mijoz)            # kutubxona birinchi marta yuklanganda bot to'xtab turmasin
-                    hol, sahifa = await asyncio.to_thread(holat, uid, joy, b["fan"], b["film"], bool(b.get("filmoldi")))
-                    j = await asyncio.wait_for(sora(uid, kim, savol, til, hol, sahifa, await asyncio.to_thread(_tarix, uid, kim), joy, iz), MUDDAT)
-                except asyncio.TimeoutError:
-                    logging.warning("Qahramon: %d soniyada javob kelmadi", MUDDAT)
-                    j = {"xato": "ai", "narx": .01 + iz.get("narx", 0), "xavf": iz.get("xavf")}
-                except Exception as e:
-                    logging.error("Qahramon: %s: %s", type(e).__name__, e)
-                    j = {"xato": "ai", "narx": 0}
+            try:
+                await asyncio.to_thread(mijoz)            # kutubxona birinchi marta yuklanganda bot to'xtab turmasin
+                hol, sahifa = await asyncio.to_thread(holat, uid, joy, b["fan"], b["film"], bool(b.get("filmoldi")))
+                j = await asyncio.wait_for(sora(uid, kim, savol, til, hol, sahifa, await asyncio.to_thread(_tarix, uid, kim), joy, iz), MUDDAT - (time.monotonic() - t0))
+            except asyncio.TimeoutError:
+                logging.warning("Qahramon: %d soniyada javob kelmadi", MUDDAT)
+                j = {"xato": "ai", "narx": .01 + iz.get("narx", 0), "xavf": iz.get("xavf")}
+            except Exception as e:
+                logging.error("Qahramon: %s: %s", type(e).__name__, e)
+                j = {"xato": "ai", "narx": 0}
+            finally:
+                _oyna.release()
+            _ketma[0] = _ketma[0] + 1 if "xato" in j else 0
+            if _ketma[0] == 8:
+                asyncio.create_task(_adminga("uzilish", "⚠️ Qahramonlar: AI ketma-ket 8 marta javob bermadi. O'quvchilarga tayyor javoblar chiqyapti."))
         # Og'ir gap hech qachon javobsiz qolmaydi: chegara, pul yoki AI xatosi bo'lsa ham
         yoq = "xato" in j
         if yoq and (ogir or j.get("xavf") == "ogir"):
@@ -658,7 +709,7 @@ def _hisobot():
     conn = hpcup._connect()
     try:
         def q(dan):
-            return conn.execute("SELECT COUNT(*) n, COUNT(DISTINCT user_id) o, COALESCE(SUM(narx),0) p, COALESCE(SUM(bilmadim),0) b, COALESCE(SUM(jiddiy),0) j,"
+            return conn.execute("SELECT COALESCE(SUM(xavf<>'xato'),0) n, COALESCE(SUM(xavf='xato'),0) x, COUNT(DISTINCT user_id) o, COALESCE(SUM(narx),0) p, COALESCE(SUM(bilmadim),0) b, COALESCE(SUM(jiddiy),0) j,"
                                 " COALESCE(SUM(shikoyat),0) s, COALESCE(SUM(yol IS NOT NULL),0) y, COALESCE(AVG(NULLIF(ms,0)),0) ms FROM qahramon_suhbat WHERE kun>=?", (dan,)).fetchone()
         b, h = q(kun), q(hafta)
         oy = conn.execute("SELECT COALESCE(SUM(narx),0) FROM qahramon_suhbat WHERE kun>=?", (kun[:7] + "-01",)).fetchone()[0]
@@ -666,20 +717,29 @@ def _hisobot():
     finally:
         conn.close()
     nom = {"yopiq": "yopiq (hech kimga ko'rinmaydi)", "sinov": "sinov (faqat adminlarga)", "ochiq": "ochiq, o'quvchilarning %d %% iga" % r["foiz"]}
-    return ("🪄 Qahramonlar: %s\nAI kaliti: %s\n\nBugun: %d ta javob, %d kishi, $%.2f\n7 kun: %d ta javob, %d kishi\n"
+    return ("🪄 Qahramonlar: %s\nAI kaliti: %s\n\nBugun: %d ta javob, %d kishi, $%.2f / $%.0f, AI javob bermadi: %d\n7 kun: %d ta javob, %d kishi\n"
             "  yo'l ko'rsatildi: %d, bilmadi: %d, yoqmadi: %d, og'ir gap: %d\n  o'rtacha javob: %.1f soniya\n  %s\nShu oy: $%.2f / $%.0f\n\n"
-            "/qahramon sinov | ochiq | yopiq\n/qahramon foiz 20 — o'quvchilarning 20 %% iga\n/qahramon bilmadim | yoqmadi | ogir — oxirgi yozuvlar (ismsiz)"
-            % (nom[r["rejim"]], "bor" if kalit() else "YO'Q", b["n"], b["o"], b["p"], h["n"], h["o"], h["y"], h["b"], h["s"], h["j"], h["ms"] / 1000,
+            "/qahramon sinov | ochiq | yopiq\n/qahramon foiz 20 — o'quvchilarning 20 %% iga\n/qahramon bilmadim | yoqmadi | ogir — oxirgi yozuvlar (ismsiz; keyingi sahifa: /qahramon ogir 2)"
+            % (nom[r["rejim"]], "bor" if kalit() else "YO'Q", b["n"], b["o"], b["p"], KUN_PUL, b["x"], h["n"], h["o"], h["y"], h["b"], h["s"], h["j"], h["ms"] / 1000,
                ", ".join("%s %d" % (x["kim"].capitalize(), x["n"]) for x in k) or "suhbat yo'q", oy, OY_PUL))
 
 
-def _oxirgilar(ustun, n=10):
+def _oxirgilar(ustun, bet=1, n=10):
     conn = hpcup._connect()
     try:
-        r = conn.execute("SELECT vaqt, kim, savol, javob FROM qahramon_suhbat WHERE %s=1 AND savol<>'' ORDER BY id DESC LIMIT ?" % {"bilmadim": "bilmadim", "yoqmadi": "shikoyat", "ogir": "jiddiy"}[ustun], (n,)).fetchall()
+        r = conn.execute("SELECT id, vaqt, kim, savol, javob FROM qahramon_suhbat WHERE %s=1 AND savol<>'' ORDER BY id DESC LIMIT ? OFFSET ?" % {"bilmadim": "bilmadim", "yoqmadi": "shikoyat", "ogir": "jiddiy"}[ustun], (n, (max(1, bet) - 1) * n)).fetchall()
     finally:
         conn.close()
-    return "\n\n".join("%s · %s\n— %s\n— %s" % (x["vaqt"][5:16].replace("T", " "), x["kim"].capitalize(), x["savol"][:200], x["javob"][:250]) for x in r) or "Hozircha yo'q."
+    return "\n\n".join("№%d · %s · %s\n— %s\n— %s" % (x["id"], x["vaqt"][5:16].replace("T", " "), x["kim"].capitalize(), x["savol"][:SAVOL_MAX], x["javob"][:250]) for x in r) or "Hozircha yo'q."
+
+
+async def _ochir(xabar):
+    """O'quvchilar yozgani admin chatida ham qolib ketmasin: «30 kun saqlanadi» degan va'da buzilmasin."""
+    await asyncio.sleep(KORISH)
+    try:
+        await xabar.delete()
+    except Exception as e:
+        logging.warning("Qahramon: admin chatidagi yozuv o'chmadi: %s", type(e).__name__)
 
 
 async def on_qahramon(message):
@@ -691,11 +751,12 @@ async def on_qahramon(message):
     elif len(a) > 1 and a[0] == "foiz" and a[1].rstrip("%").isdigit():
         await asyncio.to_thread(_rejim_saqla, foiz=max(0, min(100, int(a[1].rstrip("%")))))
     elif a and a[0] in ("bilmadim", "yoqmadi", "ogir"):
-        t = await asyncio.to_thread(_oxirgilar, a[0])
+        t = await asyncio.to_thread(_oxirgilar, a[0], int(a[1][:4]) if len(a) > 1 and a[1].isdigit() else 1)
+        t += "\n\nBu xabar 1 soatdan keyin o'chadi."
         while t:                              # Telegram bitta xabarga 4096 belgidan ko'p olmaydi
             k = t.rfind("\n\n", 0, 3900) if len(t) > 3900 else len(t)
             k = k if k > 0 else 3900
-            await message.answer(t[:k], parse_mode=None)
+            asyncio.create_task(_ochir(await message.answer(t[:k], parse_mode=None)))
             t = t[k:].strip()
         return
     await message.answer(await asyncio.to_thread(_hisobot), parse_mode=None)
@@ -714,10 +775,11 @@ async def kuzatuvchi():
 
 def register(dp, bot, app, cfg):
     """cfg: verify_init_data, cors, admin_ids. hpdars DAN KEYIN ulanadi."""
-    global _oyna
+    global _oyna, _xavf_oyna
     _cfg.update(cfg, bot=bot)
     _init()
     _oyna = asyncio.Semaphore(OYNA)
+    _xavf_oyna = asyncio.Semaphore(6)
     app.router.add_route("*", "/api/qahramon", api)
     if dp is not None:
         from aiogram.filters import Command

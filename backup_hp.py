@@ -242,5 +242,16 @@ def main():
     return 0
 
 
+def nusxa(nom):
+    """Joylashdan oldingi qo'lda nusxa: data/hp-before-<nom>.db, qahramonlar bilan suhbat matnisiz.  python3 backup_hp.py nusxa <nom>"""
+    yol = os.path.join(DATA, "hp-before-%s.db" % nom)
+    if os.path.exists(yol):
+        raise SystemExit("Bunday nusxa bor: " + yol)
+    print(db_copy(yol))
+    suhbatsiz(yol)
+    print(yol, os.path.getsize(yol))
+    return 0
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(nusxa(sys.argv[2]) if sys.argv[1:2] == ["nusxa"] and len(sys.argv) > 2 else main())

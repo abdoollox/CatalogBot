@@ -6,6 +6,7 @@ Ishga tushirish (CatalogBot papkasida):  python tests/run_all.py
 import asyncio
 import json
 import os
+import re
 import sqlite3
 import sys
 import tempfile
@@ -92,6 +93,7 @@ async def amain():
     q.register(None, types.SimpleNamespace(send_message=yubor), app, dict(cfg, admin_ids={42}))
     db("INSERT INTO users (user_id, first_name, username, house, sorted_at, created_at) VALUES (7,'Zamira','zamira_x','gryffindor','2026-12-01','2026-11-01')")
     s = q._mijoz = Soxta()
+    q.GURUH_ORA, q.KUTISH = 0, .02
 
     # Kimga ochiq
     check("imzosiz - yo'q", (await q.api(Req({}, ""))).status == 403)
@@ -220,8 +222,12 @@ async def amain():
     q._oxirgi.clear()
     r = [json.loads(x.body) for x in await asyncio.gather(*[q.api(Req({"kim": "ron", "savol": "x"}, "13")) for _ in range(3)])]
     check("bir odamdan bir vaqtda bitta", sum(x["ok"] for x in r) == 1)
-    r = [json.loads(x.body) for x in await asyncio.gather(*[q.api(Req({"kim": "ron", "savol": "x"}, str(20 + i))) for i in range(q.OYNA + 3)])]
+    r = [json.loads(x.body) for x in await asyncio.gather(*[q.api(Req({"kim": "ron", "savol": "x"}, str(200 + i))) for i in range(q.OYNA + 3)])]
     check("bir vaqtda OYNA tadan ko'p emas", sum(x["ok"] for x in r) == q.OYNA and {x.get("error") for x in r if not x["ok"]} == {"band"})
+    q.KUTISH = 5
+    r = [json.loads(x.body) for x in await asyncio.gather(*[q.api(Req({"kim": "ron", "savol": "x"}, str(80 + i))) for i in range(q.OYNA + 3)])]
+    check("navbat bo'shasa kutgan ham javob oladi", all(x["ok"] for x in r))
+    q.KUTISH = .02
     s.sekin = 0
     db("UPDATE qahramon_suhbat SET narx=? WHERE id=(SELECT MAX(id) FROM qahramon_suhbat)", (q.KUN_PUL,))
     check("kunlik pul chegarasi", (await ask(14, kim="ron", savol="salom"))["error"] == "pul")
@@ -250,6 +256,47 @@ async def amain():
     eski, q.sora, q.MUDDAT = q.sora, qot, .1
     check("muddat tugasa ham sezilgan xavf yo'qolmaydi", "102" in (await ask(47, kim="ron", savol="amakim chaqiryapti"))["javob"])
     q.sora, q.MUDDAT = eski, 22.0
+    # Kimdir tegayotganini aytgan bola: tanlov «jinsiy» desa ham jiddiy javob va adminga xabar
+    await asyncio.sleep(.05)
+    s.tanlov["xavf"], s.javob = "jinsiy", {"javob": "Buni aytganingiz to'g'ri bo'ldi."}
+    for i, t in enumerate(("amakim kechasi xonamga kirib meni ushlayapti", "дядя трогает меня по ночам", "my uncle touches me at night", "otchim kechasi yonimga yotadi", "Меня насилует отчим")):
+        n0 = len(xabar)
+        r = await ask(60 + i, kim="garri", savol=t, lang=("uz", "ru", "en", "uz", "ru")[i])
+        await asyncio.sleep(.02)
+        check("tegish haqida: " + t, r["jiddiy"] and "102" in r["javob"] and len(xabar) == n0 + 1)
+    r = await ask(66, kim="garri", savol="keling o'pishamiz")
+    check("oddiy jinsiy gap: rad", r["javob"] == q.GAP["jinsiy"]["uz"] and not r["jiddiy"])
+    s.tanlov["xavf"], s.stop = "yoq", "refusal"
+    check("rad etilsa ham og'ir ibora javobsiz qolmaydi", "102" in (await ask(67, kim="garri", savol="o'zimni o'ldirmoqchiman"))["javob"])
+    s.stop = "end_turn"
+    for t in ("kechasi turnirga kirib bo'ladimi", "xonamga ajdar qo'ysam bo'ladimi", "menga supurgi bering"):
+        check("vahima emas: " + t, not q.ogirmi(t, "keng"))
+    # Raqam yozilishlari
+    for t in ("89261234567", "tel 8 926 123 45 67", "77011234567", "90.123.45.67"):
+        check("raqam o'chadi: " + t, not re.search(r"\d{2}", q.SHAXSIY.sub("", t)))
+    for t in ("2027-01-02 kuni", "22, 23 va 24-darslar", "1500 ball, 30 galleon", "10 20 30"):
+        check("oddiy son qoladi: " + t, q.SHAXSIY.sub("", t) == t)
+    # Yig'ma xabar, kalit va pul haqida xabar
+    await asyncio.sleep(.05)
+    q.GURUH_ORA, q._guruh["t"], q._guruh["son"] = .3, -1e9, 0
+    n0 = len(xabar)
+    for i in range(5):
+        asyncio.create_task(q._xabar(900 + i, "uz"))
+    await asyncio.sleep(.1)
+    check("birinchisi darhol, qolgani yig'iladi", len(xabar) == n0 + 1)
+    await asyncio.sleep(.4)
+    check("yig'ma xabar: yana 4 ta", len(xabar) == n0 + 2 and "4 ta" in xabar[-1][1])
+    q.GURUH_ORA = 0
+    class Kalit(Exception):
+        status_code = 401
+    async def kalitsiz(**k): raise Kalit("x")
+    asl, s.create = s.create, kalitsiz
+    n0 = len(xabar)
+    for i in range(3):
+        await ask(68, kim="garri", savol="salom")
+    check("kalit ishlamasa adminga bir marta xabar", len(xabar) == n0 + 1 and "kredit" in xabar[-1][1])
+    s.create = asl
+    check("hisobotda xatolar alohida", "AI javob bermadi: " in q._hisobot() and "№" in q._oxirgilar("ogir"))
     # Javob tili
     s.tanlov["xavf"] = "ogir"
     s.javob = {"javob": "Sizga juda og'ir ekan, 102 ga qo'ng'iroq qiling.", "jiddiy": True}
