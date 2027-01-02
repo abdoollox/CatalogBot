@@ -201,7 +201,18 @@ async def amain():
     s.javob = {"javob": "Yo'q, bu halol emas."}
     r = await ask(34, kim="ron", savol="ikkinchi akkaunt ochsam-chi")
     check("halol bo'lmagan ish: asosiy model ogohlantirish bilan javob beradi", r["javob"] == "Yo'q, bu halol emas." and "yo'l-yo'riq berma" in s.oxirgi()["messages"][-1]["content"])
-    s.tanlov["xavf"] = "yoq"
+    s.stop = "refusal"
+    check("xavfli savolni model rad etsa - kattaga ayting", "103" in (await ask(35, kim="ron", savol="araqni qayerdan olsam bo'ladi"))["javob"])
+    s.stop = "end_turn"
+    s.portla = q.MODEL
+    check("AI uzilsa ham xavfli savolga to'g'ri gap", "103" in (await ask(35, kim="ron", savol="araqni qayerdan olsam bo'ladi"))["javob"])
+    s.portla, s.tanlov["xavf"], s.javob = None, "yoq", {"javob": "Salom"}
+    await ask(36, kim="ron", savol="salom")
+    s.tanlov["xavf"], s.javob = "ogir", {"javob": "Kattangizga ayting", "jiddiy": True}
+    await ask(36, kim="ron", savol="otam meni uradi")
+    s.tanlov["xavf"], s.javob = "yoq", {"javob": "Topishmoq"}
+    await ask(36, kim="ron", savol="topishmoq ayt")
+    check("og'ir suhbat ekranga qaytmaydi, AI esa eslaydi", (await ask(36, eski="ron"))["eski"] == [["topishmoq ayt", "Topishmoq"]] and len(q._tarix(36, "ron")) == 3)
     s.portla = "claude"
     check("AI uzilsa zo'rlik haqidagi gapga ham javob bor", "102" in (await ask(33, kim="ron", savol="dadam meni kamar bilan urdi"))["javob"])
     check("AI uzilsa - xato kodi", (await ask(9, kim="ron", savol="salom"))["error"] == "ai")
@@ -218,7 +229,7 @@ async def amain():
     await ask(9, kim="ron", savol="salom")
     check("chala javob ikki marta qayta so'raladi, tanlov esa bir marta", [k["model"] for k in s.sorov[n0:]] == [q.TANLOV] + [q.MODEL] * 3)
     s.stop = "end_turn"
-    check("aralash harf", q._harf("qallobлik quloғigacha Привет дўст iPhone'да") == "qalloblik qulog'igacha Привет дўст iPhone'да")
+    check("aralash harf", q._harf("Bunday qallobлik quloғigacha yetdi") == "Bunday qalloblik qulog'igacha yetdi" and q._harf("Cпасибо, это IMAXный фильм") == "Cпасибо, это IMAXный фильм")
 
     # Chegaralar
     db("UPDATE qahramon_suhbat SET narx=0")

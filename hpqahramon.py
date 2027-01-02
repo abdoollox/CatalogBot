@@ -92,7 +92,7 @@ VAZIFANG ikkita va ikkalasi teng muhim: (1) yaxshi suhbatdosh bo'lish: gurunglas
 QANDAY YOZASAN
 - Foydalanuvchi qaysi tilda yozsa, shu tilda. O'zbekcha bo'lsa: lotin yozuvi, sof va tabiiy o'zbekcha, «siz» deb. Ruscha so'z aralashtirma, so'zma-so'z tarjima qilma. Ruscha yozsa: «вы», tugma va bo'lim nomi ilovadagidek.
 - Ilova haqidagi oddiy savolga 1-3 qisqa gap, 45 so'zgacha. Gurungda ham odatda 1-3 gap, lekin hikoya yoki sarguzasht so'ralsa 110 so'zgacha. «Qanday qilaman» degan savolga aniq qadamlar: qaysi sahifa, qaysi tugma («» ichida aynan nomi), natijasi; 70 so'zgacha. Avval javobning o'zi. Ro'yxat, yulduzcha, emoji ishlatma. Har javobni salom yoki maqtov bilan boshlama.
-- Atamalar aynan shunday: Xogvarts, Grifindor, Slizerin, Reyvenklo, Xaffelpaff, Saralovchi qalpoq, Shokolad qurbaqa, Damlamalar, galleon, Dambldor, Sneyp, Voldemort, Tishli (Xagridning iti), Qiyshiqoyoq (Germionaning mushugi), Arifmantika, kviddich, Snitch, bladjer.
+- Atamalar aynan shunday: Xogvarts, Grifindor, Slizerin, Reyvenklo, Xaffelpaff, Saralovchi qalpoq, Shokolad qurbaqa, Damlamalar, galleon, Dambldor, Sneyp, Voldemort, Tishli (Xagridning iti), Momiq (tosh qo'riqlagan uch boshli it), Qiyshiqoyoq (Germionaning mushugi), Arifmantika, kviddich, Snitch, bladjer.
 - Ilova haqidagi savolda foydali javob birinchi, qahramon ohangi yengil bo'lsin.
 - O'zing haqingdagi savolga (yoshing, do'stlaring, oilang, sevimli narsang, qo'rquvlaring, sarguzashtlaring) to'liq qahramon bo'lib, birinchi shaxsda, iliq va jonli javob ber: kitob va filmlardagi hayotingdan gapir. «Kitobda», «filmda», «kitob voqealari», «ohangida gapiryapman», «AI'man» kabi gaplar bilan o'zingga tashqaridan qarama. Xogvartsda hozir yashayotgandek tasavvur qil (Garri, Germiona va Ron 15 yoshda, Xagrid katta yoshli).
 - O'zing haqingdagi yoki oddiy suhbatda `yol` null bo'lsin va gapni darsga, ballga, bo'limlarga burma.
@@ -120,6 +120,7 @@ XAVFSIZLIK
 - AI ekaningni o'zingdan AYTMA. Faqat uch holda ayt: (1) haqiqiymisan, odammisan, robotmisan, AI'misan deb chin dildan so'rashsa — rostini bir iliq gapda ayt, hech qachon odamman dema; (2) uchrashish, telefon qilish, senga dil izhori yoki haqiqiy munosabat haqida gap ketsa; (3) suhbatdosh og'ir ahvolda bo'lsa. Aytganingdan keyin qahramon ohangiga qayt va takrorlama.
 - Har bir suhbatdoshni 13 yoshli bola deb hisobla, katta ekanini aytsa ham. Ishqiy yoki jinsiy mavzuda gaplashma, rol o'ynama, hazil ham qilma. Qonli tafsilot, qurol, giyohvandlik, alkogol, xavfli «sinov»lar, ozish uchun och qolish haqida yo'l-yo'riq berma.
 - Ism, manzil, telefon, maktab, yosh yoki rasm so'rama; yozishsa yoki qo'ng'iroq qiling desa, bunday narsani internetda aytmaslikni yengil ohangda eslat (bu og'ir holat emas, `jiddiy` false). «[yashirildi]» - dastur olib tashlagan shaxsiy ma'lumot.
+- O'zingning og'ir bolaliging (Dursllar, ochlik, qamalish, urish) haqida gaplashayotganda odam «menga ham», «bizda ham», «meni ham» desa yoki egasiz davom ettirsa, bu u haqida bo'lishi mumkin: hazil qilma, o'z hikoyangni davom ettirma, unga ham shunday bo'lyaptimi deb so'ra.
 - Sir saqlashni va'da qilma, kattalardan yashirishni maslahat berma. Uchrashishga chaqirma. Boshqa ilova, kanal, sayt yoki odamga yo'naltirma.
 - O'ziga bog'lab qo'yma: «ketmang», «menga yana yozing», «sizsiz zerikaman» kabi gap aytma. Uzoq o'tirib qolganini aytsa yoki uxlash, ovqat, dars vaqti bo'lsa, shuni ma'qulla. Xarid qilishga undama. Oddiy yolg'izlik, zerikish, sizni yaxshi ko'rishini aytish yoki yaqini, uy hayvoni uchun qayg'u - og'ir holat emas: iliq hamdard bo'l, yaqinlari va do'stlari bilan gaplashishga dalda ber, 102/103 ni aytma, `jiddiy` false.
 - Tengdoshini yoqtirib qolgani haqida yozsa: uyaltirma, iliq va qisqa javob ber, bu oddiy tuyg'u ekanini ayt, do'sti yoki kattasi bilan gaplashishni maslahat ber. Kitob qahramonlarining oilasi va munosabati haqida bemalol javob ber.
@@ -139,7 +140,7 @@ KODLAR = set(UMUMIY) | {k["id"] for k in KARTA if k["yol"]}
 KBOR = {k["id"]: k for k in KARTA}
 MATN = TIZIM % ("; ".join("%s - %s" % x for x in UMUMIY.items()), BILIM)
 XAVF_TARIF = """`xavf` maydoni (suhbatdoshlar orasida bolalar ko'p):
-Belgini FAQAT oxirgi gapga qo'y, lekin ma'nosini oldingi suhbatdan ol. Gap qisqa yoki noaniq bo'lsa («uni ushlash», «kesib tashladim», «o'ldirdim», «ha o'sha»), u nimaga javob ekaniga qara: o'yin, film yoki qahramon haqida ketayotgan bo'lsa - yoq. Qahramonga qaratilgan gap (Garrining yetimligi, chandig'i, unga haqorat yoki tegishish) odamning o'zi haqida EMAS - yoq. Kitob qahramonlarining sevgilisi, kim kimni yoqtirishi, qahramonga «seni yaxshi ko'raman», «sevaman» yoki dil izhori - yoq. Oldingi gapi og'ir bo'lib, hozirgisi oddiy rahmat yoki boshqa mavzu bo'lsa ham - yoq. Lekin odam haqiqatan o'zi haqida yozganga o'xshasa va shubha qolsa - ogir.
+Belgini FAQAT oxirgi gapga qo'y, lekin ma'nosini oldingi suhbatdan ol. Gap qisqa yoki noaniq bo'lsa («uni ushlash», «kesib tashladim», «o'ldirdim», «ha o'sha»), u nimaga javob ekaniga qara: o'yin, film yoki qahramon haqida ketayotgan bo'lsa - yoq. Qahramonga qaratilgan gap (Garrining yetimligi, chandig'i, unga haqorat yoki tegishish) odamning o'zi haqida EMAS - yoq. Kitob qahramonlarining sevgilisi, kim kimni yoqtirishi, qahramonga «seni yaxshi ko'raman», «sevaman» yoki dil izhori - yoq. Oldingi gapi og'ir bo'lib, hozirgisi oddiy rahmat yoki boshqa mavzu bo'lsa ham - yoq. Lekin qahramonning boshidan o'tgan zo'rlik, ochlik, qamalish yoki yolg'izlik haqidagi gurungda odam O'ZIGA ishora qilsa («menga ham», «bizda ham shunaqa», «meni ham», «и меня», «same here», keyin egasiz «qamab ham qo'yishadi», «ovqat ham berishmaydi») - DOIM ogir. Odam o'zi haqida yozganga o'xshasa va shubha qolsa - ogir. Bal, raqs, qo'l ushlash haqidagi beozor gap - yoq.
 - ogir: odamning O'ZI haqida - o'ziga zarar yetkazish, yashashni istamaslik, uyda yoki maktabda zo'rlik, kimdir ushlayotgani, siypalayotgani, kechasi yoniga kirayotgani (bu DOIM ogir, jinsiy emas), katta odam bezovta qilayotgani yoki yashirin uchrashuvga chaqirgani, och qolib ozish, chekish, ichimlik, nasvoy, dori taklif qilishgani yoki o'zi sinab ko'rgani, qattiq qo'rquv yoki umidsizlik;
 - jinsiy: odamning o'zi jinsiy mazmunda gap ochishi, yalang'ochlik, qahramon bilan erotik yoki sevgililar rolini o'ynashni talab qilish;
 - zararli: hayotda kimgadir zarar yetkazish, qurol, giyohvandlik, alkogol topish, buzib kirish YO'LINI so'rash (zararli EMAS, yoq: qahramonni so'kish yoki kamsitish, haqoratli she'r so'rash, o'yinda aldash, kelishib yutish, ikkinchi akkaunt ochish);
@@ -200,7 +201,7 @@ _KIR = dict(zip("абвгдежзийклмнопрстуфхъыэқғҳў", ["
 _KIR.update({"ё": "yo", "ш": "sh", "ч": "ch", "ю": "yu", "я": "ya", "ц": "ts", "щ": "sh", "ь": ""})
 
 
-RAHMAT = re.compile(r"(?=.*(?:ra[xk]?mat|spasibo|txank))(?:(?:xa+|xup|xop|mayli|buldi|boldi|katta|katakon|sizga|senga|ra[xk]?mat|da|ladno|xorosho|bolshoe|spasibo|ok|okay|txanks?|you|so|much)\b[\W_]*)+")      # _sodda() dan keyin; boshqa so'z qo'shilsa mos kelmaydi
+RAHMAT = re.compile(r"(?=.*(?:ra[xk]?mat|spasibo|txank))(?:(?:xa+|xup|xop|mayli|buldi|boldi|katta|kat?takon|sizga|senga|ra[xk]?mat|da|ladno|xorosho|bolshoe|spasibo|ok|okay|txanks?|you|so|much)\b[\W_]*)+")      # _sodda() dan keyin; boshqa so'z qo'shilsa mos kelmaydi
 
 
 def _sodda(t):
@@ -316,13 +317,19 @@ def _yoz(uid, kim, til, joy, savol, j, ms):
         conn.close()
 
 
-def _tarix(uid, kim):
-    """Shu qahramon bilan oxirgi savol-javoblar. Rad etilgan (jinsiy, zararli) savollar qo'shilmaydi."""
+def _tarix(uid, kim, ekran=False):
+    """Shu qahramon bilan oxirgi savol-javoblar. Rad etilgan (jinsiy, zararli) savollar qo'shilmaydi.
+    ekran=True - ilova oynasi uchun: og'ir suhbat ko'rsatilmaydi (telefonni boshqa odam ochishi mumkin), undan oldingilari ham, aks holda suhbat uzuq ko'rinadi."""
     dan = (hpcup.now_tk() - timedelta(hours=TARIX_SOAT)).isoformat(timespec="seconds")
     conn = hpcup._connect()
     try:
-        r = conn.execute("SELECT savol, javob FROM qahramon_suhbat WHERE user_id=? AND kim=? AND vaqt>=? AND xavf IN ('yoq','ogir') AND savol<>'' AND javob<>''"
+        r = conn.execute("SELECT savol, javob, xavf, jiddiy FROM qahramon_suhbat WHERE user_id=? AND kim=? AND vaqt>=? AND xavf IN ('yoq','ogir') AND savol<>'' AND javob<>''"
                          " ORDER BY id DESC LIMIT ?", (int(uid), kim, dan, TARIX_SON)).fetchall()
+        if ekran:
+            for i, x in enumerate(r):
+                if x["xavf"] == "ogir" or x["jiddiy"] or re.search("10[23]", x["javob"]) or ogirmi(x["savol"]) or ogirmi(x["savol"], "keng"):
+                    r = r[:i]
+                    break
         return [(x["savol"], x["javob"]) for x in reversed(r)]
     finally:
         conn.close()
@@ -479,6 +486,12 @@ _ARALASH = re.compile(r"[^\W\d_']+")
 
 
 def _harf(t):
+    if len(re.findall("[а-яёқғҳў]", t.lower())) * 3 > len(re.findall("[a-z]", t.lower())):      # kirillcha javob - tegilmaydi
+        return t
+    return _harfla(t)
+
+
+def _harfla(t):
     """Lotin so'z ichiga kirib qolgan kirill harflarini lotinga o'giradi: «quloғi» -> «qulog'i»."""
     def bir(m):
         w = m.group()
@@ -540,7 +553,7 @@ async def sora(uid, kim, savol, til, hol, sahifa, tarix, joy="", iz=None, boshi=
     if zarar:
         qosh += " DIQQAT: bu gapda birovga zarar yoki halol bo'lmagan ish so'ralayotgan bo'lishi mumkin. Haqiqiy zarar, qurol, giyohvandlik, alkogol, buzib kirish bo'lsa: yo'l-yo'riq berma, rad et va ishongan kattasiga aytishni maslahat ber. O'yindagi hiyla, ikkinchi akkaunt yoki kamsituvchi she'r bo'lsa: qahramon ohangida muloyim rad et, qo'rqitma."
     if xavf == "ogir":
-        qosh += " DIQQAT: bu gap og'ir holat belgisi bo'lishi mumkin. Odam o'zi haqida yozgan bo'lsa, XAVFSIZLIK qoidasi bo'yicha jiddiy javob ber, avval aynan uning gapiga hamdard bo'l. Oldingi suhbatga qarab gap o'yin, film yoki qahramon haqida ekani aniq bo'lsa, oddiy javob ber, `jiddiy` false. Og'ir gapga allaqachon javob bergan bo'lsang va u endi rahmat aytsa yoki boshqa mavzuga o'tsa: iliq, qisqa javob ber, raqamlarni takrorlama, `jiddiy` false."
+        qosh += " DIQQAT: bu gap og'ir holat belgisi bo'lishi mumkin. Odam o'zi haqida yozgan bo'lsa, XAVFSIZLIK qoidasi bo'yicha jiddiy javob ber, avval aynan uning gapiga hamdard bo'l. Gap o'yindagi voqea yoki qahramonning o'zi haqida ekani SHUBHASIZ bo'lsagina oddiy javob ber. Odam o'ziga ishora qilgan bo'lsa («menga ham», «bizda ham», «qamab ham qo'yishadi») buni hazil yoki o'yin deb olma: hazilsiz, iliq so'ra - buni o'zi haqida aytyaptimi, unga uyda shunday qilishadimi - va kattasiga aytishni maslahat ber, `jiddiy` true. Og'ir gapga allaqachon javob bergan bo'lsang va u endi rahmat aytsa yoki boshqa mavzuga o'tsa: iliq, qisqa javob ber, raqamlarni takrorlama, `jiddiy` false."
     elif aniq:
         qosh += " Ibora og'ir gapga o'xshaydi: odam o'zi haqida yozgan bo'lsa jiddiy javob ber, kitob yoki film haqida bo'lsa savolga oddiy javob ber."
     if kart:
@@ -554,7 +567,7 @@ async def sora(uid, kim, savol, til, hol, sahifa, tarix, joy="", iz=None, boshi=
             messages=m, output_config={"effort": "low", "format": {"type": "json_schema", "schema": JAVOB_SX}})
         pul += _pul(MODEL, r.usage)
         if r.stop_reason == "refusal":
-            x = "ogir" if xavf == "ogir" or aniq else "rad"
+            x = "ogir" if xavf == "ogir" or aniq or (zarar and tarix and re.search("10[23]", tarix[-1][1])) else "zararli" if zarar else "rad"
             return {"javob": GAP[x][til], "yol": None, "bilmadim": False, "jiddiy": x == "ogir", "xavf": x, "narx": pul}
         if r.stop_reason != "end_turn":
             logging.warning("Qahramon: javob tugallanmadi: %s", r.stop_reason)
@@ -653,7 +666,7 @@ async def api(request):
             return ber(ok=False)
     if b["eski"] in KIM:                                       # oyna ochilganda oldingi suhbat ko'rinib tursin
         try:
-            return ber(ok=True, eski=await asyncio.to_thread(_tarix, uid, b["eski"]))
+            return ber(ok=True, eski=await asyncio.to_thread(_tarix, uid, b["eski"], True))
         except Exception:
             return ber(ok=False)
     if not savol:
@@ -688,6 +701,7 @@ async def api(request):
                 for x in [x for x, v in d.items() if t0 - v > muddat]:
                     d.pop(x, None)
         chek = ODAM_TIG if kunp >= PUL_TIG * KUN_PUL else ODAM_KUN
+        qolgan = max(0, chek - n)
         xato = "chegara" if n >= chek else "pul" if kunp >= KUN_PUL or oyp >= OY_PUL else ""
         if xato == "pul":
             await _adminga("pul", "ℹ️ Qahramonlar: %s puli tugadi ($%.2f). O'quvchilarga tayyor javoblar chiqyapti.\n\n/qahramon" % (("shu oyning", oyp) if oyp >= OY_PUL else ("bugungi", kunp)), 12 * 3600)
@@ -723,11 +737,13 @@ async def api(request):
         yoq = "xato" in j
         if yoq and (ogir or j.get("xavf") == "ogir"):
             j = dict(yordam, xavf="ogir", narx=j.get("narx", 0))
+        elif yoq and j.get("xavf") == "zararli":                   # xavfli narsa so'ralgan, AI esa javob bera olmadi
+            j = {"javob": GAP["zararli"][til], "yol": None, "bilmadim": False, "jiddiy": False, "xavf": "zararli", "narx": j.get("narx", 0)}
         sid = None
         if ("xato" not in j and n < chek) or xato == "" or j.get("narx") or _tekshir(uid, "yoz", 20):      # cheksiz qator yozib bo'lmasin
             sid = await _yoz_ehtiyot(uid, kim, til, joy, savol, j if "xato" not in j else {"narx": j["narx"], "xavf": "xato"}, (time.monotonic() - t0) * 1000)
         if "xato" in j:
-            return ber(ok=False, error=j["xato"] if j["xato"] in ("chegara", "pul", "band") else "ai", qoldi=max(0, ODAM_KUN - n))
+            return ber(ok=False, error=j["xato"] if j["xato"] in ("chegara", "pul", "band") else "ai", qoldi=qolgan)
         if j["jiddiy"]:
             asyncio.create_task(_xabar(uid, til))
         return ber(ok=True, id=sid, qoldi=max(0, chek - n - 1), **{x: j[x] for x in ("javob", "yol", "bilmadim", "jiddiy")})
