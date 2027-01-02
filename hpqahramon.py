@@ -468,14 +468,18 @@ def karta_matn(k, til="uz"):
     return t
 
 
+def _oldingi(tarix):
+    old = "".join("Odam: %s\nQahramon: %s\n" % (u[:200], j[-250:]) for u, j in tarix[-3:])
+    return "OLDINGI SUHBAT (faqat ma'no uchun)\n" + old + "\n" if old else ""
+
+
 async def tanla(savol, tarix, sahifa, belgi):
     """(kartalar, xavf, narx); tanlov ishlamasa xavf = None. Arzon model savolga mos kartalarni tanlaydi va shu bilan birga xavfli gapni belgilaydi."""
-    old = "".join("Odam: %s\nQahramon: %s\n" % (u[:200], j[-250:]) for u, j in tarix[-3:])
     pul = 0.0
     try:
         r = await mijoz().with_options(timeout=7.0, max_retries=0).messages.create(
             model=TANLOV, max_tokens=1500, metadata={"user_id": belgi}, system=[{"type": "text", "text": INDEKS, "cache_control": {"type": "ephemeral"}}],
-            messages=[{"role": "user", "content": ("OLDINGI SUHBAT (faqat ma'no uchun)\n" + old + "\n" if old else "") + "Hozir turgan sahifasi: %s\nOXIRGI GAP: %s" % (sahifa, savol)}],
+            messages=[{"role": "user", "content": _oldingi(tarix) + "Hozir turgan sahifasi: %s\nOXIRGI GAP: %s" % (sahifa, savol)}],
             output_config={"effort": "low", "format": {"type": "json_schema", "schema": TANLOV_SX}})
         pul = _pul(TANLOV, r.usage)
         if r.stop_reason == "refusal":
@@ -490,14 +494,14 @@ async def tanla(savol, tarix, sahifa, belgi):
     return [KBOR[i] for i in dict.fromkeys(ids + qidir(savol, 2))], xavf, pul
 
 
-async def xavfmi(uid, savol):
+async def xavfmi(uid, savol, tarix=()):
     """Savollar yoki pul tugagan, navbat to'lgan paytda: faqat og'ir gap emasligini arzon model bilan tekshiradi. (ogirmi, narx)"""
     try:
         await asyncio.to_thread(mijoz)
         async with _xavf_oyna:
           r = await mijoz().with_options(timeout=7.0, max_retries=0).messages.create(
             model=TANLOV, max_tokens=800, metadata={"user_id": _kimlik(uid)}, system="Bolalar ko'p ishlatadigan Garri Potter ilovasidagi xabarni belgila.\n" + XAVF_TARIF,
-            messages=[{"role": "user", "content": savol}], output_config={"effort": "low", "format": {"type": "json_schema", "schema": XAVF_SX}})
+            messages=[{"role": "user", "content": _oldingi(tarix) + "OXIRGI GAP: " + savol}], output_config={"effort": "low", "format": {"type": "json_schema", "schema": XAVF_SX}})
         return _json(r)["xavf"] == "ogir", _pul(TANLOV, r.usage)
     except Exception as e:
         logging.warning("Qahramon: xavf tekshirilmadi: %s", type(e).__name__)
@@ -739,7 +743,7 @@ async def api(request):
         if xato:
             j = {"xato": xato, "narx": 0}
             if not ogir and _tekshir(uid):
-                ogir, j["narx"] = await xavfmi(uid, savol)
+                ogir, j["narx"] = await xavfmi(uid, savol, await asyncio.to_thread(_tarix, uid, kim))      # oldingi gapsiz «derazadan uchamiz» (o'yin) ham og'ir bo'lib ko'rinadi
         else:
             try:
                 await asyncio.to_thread(mijoz)            # kutubxona birinchi marta yuklanganda bot to'xtab turmasin
